@@ -46,6 +46,7 @@ def main():
         ds4_tray.restore_controller()
         ds4_tray.restore_output()
         import ds4_devname
+        print("Salida de 16 canales:", "visible otra vez" if ds4_devname.show_extra() else "no se pudo mostrar")
         print("Nombre original de la salida:", "restaurado" if ds4_devname.restore() else "no se pudo restaurar")
     else:
         _log_to_file("ds4_tray_salida.log")

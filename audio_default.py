@@ -12,6 +12,8 @@ IID_POLICY_CONFIG = "{F8679F50-850A-41CF-9C72-430F290290C8}"
 CLSCTX_ALL = 0x17
 ROLES = (0, 1, 2)            # consola, multimedia, comunicaciones (Discord, llamadas)
 SET_DEFAULT_ENDPOINT = 13    # 3 métodos de IUnknown + 10 de IPolicyConfig antes de SetDefaultEndpoint
+SET_ENDPOINT_VISIBILITY = 14
+RENDER_ID_PREFIX = "{0.0.0.00000000}."   # id de una salida = prefijo + guid del registro MMDevices
 
 
 class _GUID(ctypes.Structure):
@@ -39,8 +41,8 @@ def find_output(name_part):
     return None
 
 
-def set_default_output(device_id):
-    """Poner `device_id` como salida predeterminada para todos los usos. Devuelve True si funcionó."""
+def _policy_call(method, device_id, args):
+    """Llamar IPolicyConfig.method(device_id, arg) para cada arg. True si todas funcionaron."""
     ole32 = ctypes.OleDLL("ole32")
     try:
         ole32.CoInitializeEx(None, 0x0)   # COINIT_MULTITHREADED, como soundcard
@@ -53,19 +55,28 @@ def set_default_output(device_id):
     except OSError:
         return False
     vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-    set_default = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int)(
-        vtbl[SET_DEFAULT_ENDPOINT])
+    call = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int)(vtbl[method])
     release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
     ok = True
     try:
-        for role in ROLES:
+        for arg in args:
             try:
-                set_default(ptr, device_id, role)
+                call(ptr, device_id, arg)
             except OSError:
                 ok = False
     finally:
         release(ptr)
     return ok
+
+
+def set_default_output(device_id):
+    """Poner `device_id` como salida predeterminada para todos los usos. Devuelve True si funcionó."""
+    return _policy_call(SET_DEFAULT_ENDPOINT, device_id, ROLES)
+
+
+def set_output_visible(guid, visible):
+    """Mostrar u ocultar (deshabilitar, como en el panel de Sonido) la salida con ese guid del registro."""
+    return _policy_call(SET_ENDPOINT_VISIBILITY, RENDER_ID_PREFIX + guid, (1 if visible else 0,))
 
 
 def _cable_guids():

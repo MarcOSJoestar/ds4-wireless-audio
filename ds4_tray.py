@@ -359,8 +359,8 @@ def main():
 
     def toggled(key, active):
         if key == "mouse_activo":
-            sup.notify(t("Mouse y teclas activado (PS + Options para cambiar)") if active
-                       else t("Mouse y teclas desactivado (PS + Options para cambiar)"))
+            sup.notify(t("Mouse y teclas activado") if active
+                       else t("Mouse y teclas desactivado"))
         if sup.icon:
             sup.icon.update_menu()        # marcas de Silenciar en el menú (el overlay ya lo muestra en pantalla)
 

@@ -2,7 +2,7 @@
 y cada botón convertido en un clic o una tecla (SendInput de Windows).
 
 Corre dentro de la bandeja (ds4_tray.py) mientras la app está abierta. Se activa en la configuración
-(pestaña "Mouse y teclas") o con el atajo PS + Options.
+(pestaña "Mouse y teclas") o con un atajo del control (pestaña Control).
 """
 import ctypes
 import threading
@@ -144,9 +144,34 @@ def stick_speed(value, deadzone=0.15):
     return m * m * (1 if v > 0 else -1)
 
 
-# Atajos del control (siempre activos, con o sin modo mouse): PS + botón -> opción que se alterna.
-# No se usa PS + Share: mantenerlos apretados pone el DS4 en modo emparejar.
-SHORTCUTS = {"options": "mouse_activo", "L1": "silenciar_mic", "R1": "silenciar_audio"}
+# Atajos del control (siempre activos, con o sin modo mouse): combinación de botones -> opción que se alterna.
+# Los elige el usuario (config "atajos"). PS + Share no se permite: pone el DS4 en modo emparejar.
+SHORT_NAMES = {"PS": "PS", "panel": "panel táctil", "share": "Share", "options": "Options",   # primero los "modificadores"
+               "L1": "L1", "R1": "R1", "L2b": "L2", "R2b": "R2", "L3": "L3", "R3": "R3",
+               "equis": "✕", "circulo": "○", "cuadrado": "□", "triangulo": "△",
+               "arriba": "↑", "abajo": "↓", "izquierda": "←", "derecha": "→"}
+COMBO_WAIT_S = 0.18          # en modo mouse, cuánto se espera a ver si un botón empieza un atajo
+
+
+def combo_order(buttons):
+    order = list(SHORT_NAMES)
+    return sorted(buttons, key=lambda b: order.index(b) if b in order else 99)
+
+
+def combo_text(buttons, translate=lambda s: s):
+    """['panel', 'L1'] -> 'panel táctil + L1' (vacío = sin atajo)."""
+    return " + ".join(translate(SHORT_NAMES.get(b, b)) for b in combo_order(buttons))
+
+
+def combo_problem(buttons, others=()):
+    """Motivo por el que una combinación no sirve (en español, para t()), o None."""
+    if len(set(buttons)) < 2:
+        return "Usa al menos 2 botones, para no activarlo sin querer al jugar."
+    if {"PS", "share"} <= set(buttons):
+        return "PS + Share no se puede usar: pone el control en modo emparejar."
+    if any(set(buttons) == set(o) for o in others if o):
+        return "Esa combinación ya la usa otro atajo."
+    return None
 
 
 class Mapper:
@@ -185,7 +210,9 @@ class Mapper:
         n = wintypes.DWORD()
         cfg, cfg_mtime, next_cfg = conf.load(), conf.mtime(), 0.0
         held = {}                        # botón -> acción presionada (para soltar la misma)
+        pending = {}                     # botón -> momento en que se apretó (¿empieza un atajo?)
         prev = set()
+        prev_mapped = set()              # botones ya tratados (no repetir la acción mientras se mantienen)
         acc = [0.0, 0.0, 0.0]            # restos de movimiento y rueda
         last_touch = None
         t_prev = time.perf_counter()
@@ -204,15 +231,20 @@ class Mapper:
                     if m != cfg_mtime:
                         cfg, cfg_mtime = conf.load(), m
                 pressed = st["botones"]
-                # Atajos con PS: PS + Options (mouse), PS + L1 (micrófono), PS + R1 (audio).
-                if "PS" in pressed:
-                    for btn, key in SHORTCUTS.items():
-                        if btn in pressed and btn not in prev:
+                # Atajos: se disparan cuando la combinación queda completa (no mientras se mantiene).
+                # (en pausa mientras la ventana graba una combinación nueva)
+                combos = {} if time.time() < cfg.get("atajos_pausa", 0) else \
+                    {k: set(v) for k, v in cfg["atajos"].items() if len(v) >= 2}
+                in_combo = set()
+                for key, need in combos.items():
+                    if need <= pressed:
+                        in_combo |= need
+                        if not need <= prev:
                             cfg = conf.load()            # lo último (la ventana o el menú pudieron cambiarlo)
                             cfg[key] = not cfg[key]
                             conf.save(cfg)
                             cfg_mtime = conf.mtime()
-                            self.log(f"{key} = {cfg[key]} con PS + {btn}")
+                            self.log(f"{key} = {cfg[key]} con {combo_text(need)}")
                             if self.on_toggle:
                                 self.on_toggle(key, cfg[key])
                 prev = pressed
@@ -220,18 +252,35 @@ class Mapper:
                     for btn, action in held.items():
                         do_action(action, False)
                     held.clear()
+                    pending.clear()
                     last_touch = None
                     continue
                 mapping = cfg["mouse_botones"]
-                ps_combo = "PS" in pressed          # con PS apretado no se manda nada (atajo)
+                members = set().union(*combos.values()) if combos else set()
                 for btn in set(held) - pressed:
                     do_action(held.pop(btn), False)
-                if not ps_combo:
-                    for btn in pressed - set(held):
-                        action = mapping.get(btn, "(nada)")
-                        if ACTIONS.get(action):
-                            do_action(action, True)
-                            held[btn] = action
+                for btn in list(pending):
+                    action = mapping.get(btn, "(nada)")
+                    if btn in in_combo:                  # era parte de un atajo: no hace su acción
+                        del pending[btn]
+                    elif btn not in pressed:             # toque corto: apretar y soltar
+                        del pending[btn]
+                        do_action(action, True)
+                        do_action(action, False)
+                    elif now - pending[btn] >= COMBO_WAIT_S:
+                        del pending[btn]
+                        do_action(action, True)
+                        held[btn] = action
+                for btn in pressed - set(held) - set(pending) - in_combo - prev_mapped:
+                    action = mapping.get(btn, "(nada)")
+                    if not ACTIONS.get(action):
+                        continue
+                    if btn in members:                   # podría empezar un atajo: esperar un poco
+                        pending[btn] = now
+                    else:
+                        do_action(action, True)
+                        held[btn] = action
+                prev_mapped = pressed
                 speed = 200 + 2000 * cfg["mouse_velocidad"] / 100        # px/s a tope
                 stick = cfg["mouse_stick"]
                 if stick != "ninguno":

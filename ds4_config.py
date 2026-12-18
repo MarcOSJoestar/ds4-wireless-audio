@@ -48,14 +48,20 @@ DEFAULTS = {
     "nombre_salida": "Audífonos Wireless DS4",
     "apagado_auto": False,       # apagar el control si no se usa
     "apagado_min": 10,           # minutos sin sonido, sin voz en el micrófono y sin tocar botones/sticks
-    # El control como mouse y teclado (ds4_input.py); también se alterna con PS + Options.
+    # El control como mouse y teclado (ds4_input.py); también se alterna con un atajo del control.
     "mouse_activo": False,
     "mouse_stick": "derecho",    # stick que mueve el puntero: derecho / izquierdo / ninguno
     "mouse_rueda": "izquierdo",  # stick que hace de rueda (vertical)
     "mouse_panel": True,         # el panel táctil mueve el puntero como un touchpad
     "mouse_velocidad": 50,       # %
     "mouse_botones": None,       # botón -> acción; None = DEFAULT_MAP de ds4_input
+    # Atajos del control: opción que se alterna -> botones que hay que apretar juntos ([] = sin atajo).
+    # Sin PS por defecto: Steam usa PS + botón para sus propios atajos.
+    "atajos": None,
+    "atajos_pausa": 0,           # hasta cuándo (time.time()) no se disparan: la ventana está grabando uno
 }
+DEFAULT_SHORTCUTS = {"silenciar_mic": ["panel", "L1"], "silenciar_audio": ["panel", "R1"],
+                     "mouse_activo": ["panel", "options"]}
 IDLE_MINUTES = (1, 5, 10, 15, 20, 30, 45, 60)
 
 # Prueba de micrófono: la ventana escribe aquí el puerto UDP donde quiere recibir las tramas SBC y lo
@@ -175,6 +181,8 @@ def load():
     if not isinstance(cfg.get("mouse_botones"), dict):
         from ds4_input import DEFAULT_MAP
         cfg["mouse_botones"] = dict(DEFAULT_MAP)
+    shortcuts = cfg.get("atajos") if isinstance(cfg.get("atajos"), dict) else {}
+    cfg["atajos"] = {k: list(shortcuts.get(k, v)) for k, v in DEFAULT_SHORTCUTS.items()}
     return cfg
 
 

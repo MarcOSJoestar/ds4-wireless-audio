@@ -42,7 +42,7 @@ FAQ = [
     ("Cómo silenciar rápido el audio o el micrófono", [
         "Usa los botones de arriba de esta ventana.",
         "O haz clic derecho en el ícono junto al reloj: «Silenciar audio» y «Silenciar micrófono».",
-        "En el control: PS + L1 silencia el micrófono y PS + R1 el audio.",
+        "En el control: panel táctil + L1 silencia el micrófono y panel táctil + R1 el audio (de fábrica; puedes grabar otras combinaciones en la pestaña Control, en «Atajos del control»).",
         "Mientras algo está silenciado aparece un cartel en una esquina de la pantalla.",
     ]),
     ("El cartel de silenciado no se ve en un juego", [
@@ -51,10 +51,10 @@ FAQ = [
         "Puedes cambiar la esquina del cartel o desactivarlo en la pestaña General.",
     ]),
     ("Cómo usar el control como mouse", [
-        "Ve a la pestaña Mouse y teclas y marca «Activado», o pulsa PS + Options en el control.",
+        "Ve a la pestaña Mouse y teclas y marca «Activado», o pulsa panel táctil + Options en el control.",
         "El stick derecho mueve el puntero y el izquierdo hace de rueda.",
         "R2 es clic izquierdo y L2 clic derecho; puedes cambiar cada botón en la lista.",
-        "Desactívalo con PS + Options antes de jugar, porque los juegos también reciben los botones.",
+        "Desactívalo antes de jugar, porque los juegos también reciben los botones.",
     ]),
     ("El control se apaga solo", [
         "Ve a la pestaña General, en «Apagado del control».",

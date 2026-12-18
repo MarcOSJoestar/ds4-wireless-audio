@@ -506,7 +506,7 @@ class SettingsWindow:
                                                                     self.overlay_opts["arriba_derecha"]))
         ttk.Combobox(ovf, textvariable=self.overlay_pos, values=list(self.overlay_opts.values()), state="readonly",
                      width=20).pack(side="left", padx=(6, 0))
-        ttk.Label(gen, text=t("Atajos del control:  PS + L1 = micrófono,  PS + R1 = audio,  PS + Options = mouse y teclas"),
+        ttk.Label(gen, text=t("Los atajos del control (silenciar, mouse y teclas) se eligen en la pestaña Control."),
                   foreground=C["muted"]).grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
         lf = ttk.Frame(gen)
         lf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
@@ -594,6 +594,30 @@ class SettingsWindow:
         self.ctl_note = ttk.Label(ctl, text="", wraplength=440)
         self.ctl_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.ctltest = ControllerTest(self.mictest)
+
+        # Atajos del control (combinaciones que elige el usuario)
+        sc = ttk.LabelFrame(tab_ctl, text=t("Atajos del control"), padding=(10, 6))
+        sc.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        sc.columnconfigure(1, weight=1)
+        self.shortcuts = {k: list(v) for k, v in self.cfg["atajos"].items()}
+        self.sc_labels = {}
+        names = {"silenciar_mic": t("Silenciar micrófono"), "silenciar_audio": t("Silenciar audio"),
+                 "mouse_activo": t("Mouse y teclas")}
+        for r, key in enumerate(("silenciar_mic", "silenciar_audio", "mouse_activo")):
+            ttk.Label(sc, text=names[key] + ":").grid(row=r, column=0, sticky="w", pady=1)
+            lab = ttk.Label(sc, font=("Segoe UI", 9, "bold"))
+            lab.grid(row=r, column=1, sticky="w", padx=(8, 8))
+            self.sc_labels[key] = lab
+            ttk.Button(sc, text=t("Grabar…"), command=lambda k=key: self.start_capture(k)).grid(
+                row=r, column=2, padx=2, pady=1)
+            ttk.Button(sc, text=t("Quitar"), command=lambda k=key: self.set_shortcut(k, [])).grid(
+                row=r, column=3, padx=2, pady=1)
+        ttk.Button(sc, text=t("Atajos predeterminados"), command=self.default_shortcuts).grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.sc_note = ttk.Label(sc, text="", wraplength=600)
+        self.sc_note.grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self.capture = None          # {"key", "best", "until"} mientras se graba una combinación
+        self.refresh_shortcuts()
         self.prev_buttons = set()
         self.pulse_until = self.manual_until = 0.0
         self.manual = (0, 0)
@@ -604,7 +628,7 @@ class SettingsWindow:
         mo = ttk.LabelFrame(tab_mouse, text=t("Usar el control como mouse y teclado"), padding=(10, 6))
         mo.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         self.m_on = tk.BooleanVar(value=bool(self.cfg["mouse_activo"]))
-        ttk.Checkbutton(mo, text=t("Activado (también se activa o desactiva con PS + Options)"),
+        ttk.Checkbutton(mo, text=t("Activado (también con el atajo del control, ver pestaña Control)"),
                         variable=self.m_on).grid(row=0, column=0, columnspan=4, sticky="w")
         ttk.Label(mo, text=t("Puntero:")).grid(row=1, column=0, sticky="w", pady=3)
         self.sticks = translated(STICKS)
@@ -631,7 +655,7 @@ class SettingsWindow:
             ttk.Combobox(bt, textvariable=var, values=list(self.actions.values()), state="readonly", width=16, height=20
                          ).grid(row=r, column=c + 1, sticky="w", pady=1)
             self.m_map[key] = var
-        ttk.Label(tab_mouse, text=t("Los juegos también reciben los botones: desactívalo (PS + Options) para jugar."),
+        ttk.Label(tab_mouse, text=t("Los juegos también reciben los botones: desactívalo para jugar."),
                   foreground=C["hint"]).grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
@@ -665,6 +689,67 @@ class SettingsWindow:
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
+
+    # Atajos
+    def combo_label(self, key):
+        from ds4_input import combo_text
+        return combo_text(self.shortcuts.get(key, []), t) or t("(sin atajo)")
+
+    def refresh_shortcuts(self):
+        for key, lab in self.sc_labels.items():
+            lab.config(text=self.combo_label(key))
+
+    def set_shortcut(self, key, buttons, note=None):
+        self.capture = None
+        self.shortcuts[key] = list(buttons)
+        self.refresh_shortcuts()
+        self.sc_note.config(text=note or "", foreground=C["muted"])
+        self.schedule_apply()
+
+    def default_shortcuts(self):
+        self.capture = None
+        self.shortcuts = {k: list(v) for k, v in conf.DEFAULT_SHORTCUTS.items()}
+        self.refresh_shortcuts()
+        self.sc_note.config(text="")
+        self.schedule_apply()
+
+    def start_capture(self, key):
+        """Grabar: el usuario mantiene apretada la combinación en el control y la suelta."""
+        self.ctltest.start()
+        if self.ctltest.error:
+            self.sc_note.config(text=self.ctltest.error, foreground=C["error"])
+            return
+        # «armed»: primero hay que soltar todo (por si tenía algo apretado al hacer clic en Grabar)
+        self.capture = {"key": key, "best": set(), "until": time.monotonic() + 10, "armed": False}
+        self.sc_note.config(text=t("Mantén apretados juntos los botones de la combinación y suéltalos…"),
+                            foreground=C["accent"])
+        self.schedule_apply()                        # pausa los atajos mientras se graba
+
+    def end_capture(self, text, color):
+        self.capture = None
+        self.sc_note.config(text=text, foreground=color)
+        self.schedule_apply()
+
+    def capture_tick(self, st):
+        cap = self.capture
+        if not cap:
+            return
+        pressed = set(st["botones"]) if st else set()
+        if time.monotonic() > cap["until"]:
+            self.end_capture(t("No se grabó nada (tiempo agotado)."), C["muted"])
+        elif not cap["armed"]:
+            cap["armed"] = not pressed
+        elif len(pressed) > len(cap["best"]):
+            cap["best"] = pressed
+        elif cap["best"] and not pressed:            # soltó todo: listo
+            from ds4_input import combo_order, combo_problem
+            key = cap["key"]
+            problem = combo_problem(cap["best"], [v for k, v in self.shortcuts.items() if k != key])
+            if problem:
+                self.end_capture(t(problem), C["error"])
+            else:
+                self.capture = None
+                self.set_shortcut(key, combo_order(cap["best"]))
 
     # Accesibilidad
     def build_accessibility(self, tab):
@@ -829,6 +914,8 @@ class SettingsWindow:
             "mouse_velocidad": int(self.m_speed.get()),
             "mouse_botones": {k: self.action_key(v.get()) for k, v in self.m_map.items()
                               if self.action_key(v.get()) != "(nada)"},
+            "atajos": {k: list(v) for k, v in self.shortcuts.items()},
+            "atajos_pausa": time.time() + 12 if self.capture else 0,
         }
 
     def refresh_mutes(self):
@@ -1074,6 +1161,8 @@ class SettingsWindow:
         else:
             self.ctltest.end()
             self.last_rumble = (0, 0)
+            if self.capture:
+                self.end_capture("", C["muted"])
 
     def manual_rumble(self, strong, weak):
         if not self.ctltest.stop:
@@ -1089,6 +1178,7 @@ class SettingsWindow:
         now = time.monotonic()
         st = c.state
         self.update_pad(st)
+        self.capture_tick(st)
         desired = (0, 0)
         if st and self.vib_on.get():
             if st["botones"] - self.prev_buttons:

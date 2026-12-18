@@ -36,6 +36,8 @@ def keys():
     found += list(i.STICKS.values()) + list(OVERLAY_POS.values()) + list(i.BUTTON_NAMES.values())
     found += [a for a in i.ACTIONS if not (a.startswith("F") and a[1:].isdigit())]
     found += [c.DEFAULTS["nombre_salida"], "desde el menú", "sin uso"]
+    found += ["panel táctil"] + [i.combo_problem(b, o) for b, o in
+                                 ((["L1"], ()), (["PS", "share"], ()), (["L1", "R1"], (["R1", "L1"],)))]
     try:
         import ds4_help
         found += ds4_help.texts()

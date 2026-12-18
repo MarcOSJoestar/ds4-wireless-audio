@@ -76,10 +76,30 @@ class Supervisor:
         self.icon = None
         self.status = "Esperando el DS4..."
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
+        self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
+
+    def notify(self, message):
+        """Aviso de Windows junto al reloj (si está activado en la configuración)."""
+        if not self.icon or not ds4_config.load().get("notificaciones", True):
+            return
+        try:
+            self.icon.notify(message, "DS4 Wireless Audio")
+        except Exception as exc:  # noqa: BLE001 - el aviso es opcional
+            log(f"No se pudo mostrar la notificación: {exc!r}")
+
+    def presence_changed(self, present):
+        if present == self.was_present:
+            return
+        first, self.was_present = self.was_present is None, present
+        if present:
+            self.notify("DS4 detectado: el sonido de Windows sale por el control.")
+        elif not first and not self.off_until_gone:
+            self.notify("DS4 desconectado. Esperando a que vuelva a conectarse.")
 
     def mark_powered_off(self, why):
         self.off_until_gone = time.time() + 60
         self.set_state(False, f"Control apagado ({why})")
+        self.notify(f"Control apagado ({why}). Pulsa PS para encenderlo.")
 
     def power_off(self, icon=None, item=None):
         from ds4_power import power_off
@@ -148,7 +168,8 @@ class Supervisor:
                 log("El DS4 se desconectó")
                 self.stop_stream()
                 self.set_state(False, "Esperando el DS4...")
-            present = find_ds4_path()
+            present = bool(find_ds4_path())
+            self.presence_changed(present)
             if self.off_until_gone and (not present or time.time() > self.off_until_gone):
                 self.off_until_gone = 0.0     # ya se fue (o pasó el plazo): al volver a encenderlo, arrancar
                 if not present:
@@ -292,11 +313,7 @@ def main():
     from ds4_input import Mapper
 
     def toggled(active):
-        try:
-            sup.icon.notify("Mouse y teclas " + ("activado" if active else "desactivado") +
-                            " (PS + Options para cambiar)", "DS4 Wireless Audio")
-        except Exception:  # noqa: BLE001 - la notificación es opcional
-            pass
+        sup.notify("Mouse y teclas " + ("activado" if active else "desactivado") + " (PS + Options para cambiar)")
 
     sup.mapper = Mapper(on_toggle=toggled, log=log)
     sup.mapper.start()

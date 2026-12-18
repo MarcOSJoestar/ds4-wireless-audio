@@ -35,6 +35,7 @@ DEFAULTS = {
     "brillo": 25,                # % (0 = luz apagada)
     "entrada": "CABLE Output",
     "ganancia_mic": 50,          # % de la ganancia máxima del micrófono del DS4 (100 % satura la voz)
+    "notificaciones": True,      # avisos de Windows: DS4 detectado / desconectado / apagado
     "apagado_auto": False,       # apagar el control si no se usa
     "apagado_min": 10,           # minutos sin sonido, sin voz en el micrófono y sin tocar botones/sticks
     # El control como mouse y teclado (ds4_input.py); también se alterna con PS + Options.

@@ -454,6 +454,9 @@ class SettingsWindow:
         self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
         ttk.Checkbutton(gen, text="Iniciar con Windows", variable=self.startup).grid(row=3, column=0, columnspan=3,
                                                                                     sticky="w", pady=(6, 0))
+        self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
+        ttk.Checkbutton(gen, text="Mostrar avisos (DS4 detectado, desconectado, apagado, modo mouse)",
+                        variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         # Apagado automático
         pw = ttk.LabelFrame(tab_gen, text="Apagado del control", padding=(10, 6))
@@ -586,7 +589,7 @@ class SettingsWindow:
         self._pending = None
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
-                    self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
+                    self.notif, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -648,6 +651,7 @@ class SettingsWindow:
             "ganancia_mic": int(self.mic_gain.get()),
             "apagado_auto": bool(self.idle_on.get()),
             "apagado_min": int(self.idle_min.get() or conf.DEFAULTS["apagado_min"]),
+            "notificaciones": bool(self.notif.get()),
             "mouse_activo": bool(self.m_on.get()),
             "mouse_stick": self.stick_key(self.m_stick),
             "mouse_rueda": self.stick_key(self.m_wheel),
@@ -711,6 +715,7 @@ class SettingsWindow:
         self.mic_gain.set(d["ganancia_mic"])
         self.idle_on.set(bool(d["apagado_auto"]))
         self.idle_min.set(str(d["apagado_min"]))
+        self.notif.set(bool(d["notificaciones"]))
         self.m_on.set(bool(d["mouse_activo"]))
         self.m_stick.set(STICKS.get(d["mouse_stick"], STICKS["derecho"]))
         self.m_wheel.set(STICKS.get(d["mouse_rueda"], STICKS["izquierdo"]))

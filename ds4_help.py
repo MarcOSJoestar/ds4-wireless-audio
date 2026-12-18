@@ -1,0 +1,83 @@
+"""Ayuda: preguntas frecuentes con sus pasos (en español; se traducen con idiomas/ayuda.py)."""
+
+FAQ = [
+    ("El control no suena", [
+        "Enciende el control con el botón PS y espera a que arriba diga «DS4 conectado por Bluetooth».",
+        "Revisa que DS4 Wireless Audio esté abierto: su ícono aparece junto al reloj.",
+        "En el ícono de volumen de Windows, elige «Audífonos Wireless DS4» como salida.",
+        "Si el botón de arriba dice «Activar audio», púlsalo: el audio estaba silenciado.",
+        "Sube el volumen en la pestaña Audio.",
+        "Si sigue sin sonar, haz clic derecho en el ícono junto al reloj y elige «Reiniciar audio».",
+    ]),
+    ("Cómo conectar el DS4 por Bluetooth", [
+        "Mantén apretados Share y PS hasta que la luz parpadee rápido.",
+        "En Windows abre Configuración > Bluetooth y dispositivos > Agregar dispositivo > Bluetooth.",
+        "Elige «Wireless Controller» y espera a que diga «Conectado».",
+        "Abre DS4 Wireless Audio: el sonido pasa al control solo.",
+    ]),
+    ("El audio se corta o suena entrecortado", [
+        "Acerca el control al PC y no tapes la antena del Bluetooth.",
+        "En la pestaña Audio, en Calidad, elige «Sin cortes (recomendado)».",
+        "Aleja o apaga otros aparatos Bluetooth o Wi-Fi de 2,4 GHz que estén cerca.",
+        "Si usas un adaptador Bluetooth USB, conéctalo en un puerto de adelante o con un alargador.",
+    ]),
+    ("Cómo usar audífonos en el control", [
+        "Enchufa los audífonos en el jack de abajo del control.",
+        "Con «Automático (según los audífonos)» el sonido pasa a los audífonos solo.",
+        "La luz del control cambia de color para mostrar la salida (se elige en la pestaña Audio).",
+        "Si no cambia, en la pestaña Audio elige «Siempre los audífonos».",
+    ]),
+    ("Cómo probar el micrófono", [
+        "Enchufa al control unos audífonos con micrófono.",
+        "Ve a la pestaña Micrófono y pulsa «Probar micrófono».",
+        "Habla: la barra de nivel debe moverse.",
+        "Pulsa «Grabar», habla y luego «Reproducir» para escucharte.",
+        "Si suena saturado, baja la ganancia del micrófono.",
+    ]),
+    ("Discord o los juegos no ven el micrófono", [
+        "Por ahora el micrófono del control solo se usa en la prueba de esta app.",
+        "Para usarlo en Discord o en juegos hace falta un segundo cable de audio virtual.",
+        "Esa función llegará en una próxima versión.",
+    ]),
+    ("Cómo silenciar rápido el audio o el micrófono", [
+        "Usa los botones de arriba de esta ventana.",
+        "O haz clic derecho en el ícono junto al reloj: «Silenciar audio» y «Silenciar micrófono».",
+        "En el control: PS + L1 silencia el micrófono y PS + R1 el audio.",
+        "Mientras algo está silenciado aparece un cartel en una esquina de la pantalla.",
+    ]),
+    ("El cartel de silenciado no se ve en un juego", [
+        "Windows no deja dibujar encima de los juegos en pantalla completa exclusiva.",
+        "En las opciones de video del juego elige «Ventana sin bordes» o «Pantalla completa (ventana)».",
+        "Puedes cambiar la esquina del cartel o desactivarlo en la pestaña General.",
+    ]),
+    ("Cómo usar el control como mouse", [
+        "Ve a la pestaña Mouse y teclas y marca «Activado», o pulsa PS + Options en el control.",
+        "El stick derecho mueve el puntero y el izquierdo hace de rueda.",
+        "R2 es clic izquierdo y L2 clic derecho; puedes cambiar cada botón en la lista.",
+        "Desactívalo con PS + Options antes de jugar, porque los juegos también reciben los botones.",
+    ]),
+    ("El control se apaga solo", [
+        "Ve a la pestaña General, en «Apagado del control».",
+        "Desmarca «Apagar el control si no se usa durante» o elige más minutos.",
+        "Revisa la batería en la pestaña Control: con poca batería el control se apaga.",
+    ]),
+    ("Cómo volver al sonido normal de Windows", [
+        "Haz clic derecho en el ícono junto al reloj y elige «Salir».",
+        "La app devuelve la salida de sonido que tenías antes y la luz del control a la normal.",
+        "También puedes elegir otra salida en el ícono de volumen de Windows en cualquier momento.",
+    ]),
+    ("Cómo desinstalar", [
+        "Abre Configuración de Windows > Aplicaciones > Aplicaciones instaladas.",
+        "Busca «DS4 Wireless Audio» y elige «Desinstalar».",
+        "Se borra todo lo que instaló, incluido VB-Cable si lo instaló esta app, y vuelve el nombre original del cable.",
+    ]),
+]
+
+
+def texts():
+    """Todos los textos de la ayuda (para la revisión de traducciones)."""
+    out = ["Ayuda", "Preguntas frecuentes", "Elige una pregunta para ver los pasos."]
+    for q, steps in FAQ:
+        out.append(q)
+        out += steps
+    return out

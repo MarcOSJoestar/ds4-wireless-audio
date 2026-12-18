@@ -442,6 +442,9 @@ class SettingsWindow:
         tabs.add(tab_ctl, text="  " + t("Control") + "  ")
         tabs.add(tab_mouse, text="  " + t("Mouse y teclas") + "  ")
         tabs.add(tab_gen, text="  " + t("General") + "  ")
+        tab_help = ttk.Frame(tabs, padding=(8, 6))
+        tabs.add(tab_help, text="  " + t("Ayuda") + "  ")
+        self.build_help(tab_help)
         for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_gen):
             tab.columnconfigure(0, weight=1)
         self.tabs, self.tab_ctl = tabs, tab_ctl
@@ -651,6 +654,49 @@ class SettingsWindow:
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
+
+    # Ayuda
+    def build_help(self, tab):
+        from ds4_help import FAQ
+        tab.columnconfigure(1, weight=1)
+        tab.rowconfigure(1, weight=1)
+        ttk.Label(tab, text=t("Preguntas frecuentes"), font=("Segoe UI", 10, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        self.faq = [(t(q), [t(s) for s in steps]) for q, steps in FAQ]
+        lb = tk.Listbox(tab, activestyle="none", exportselection=False, width=44, height=14, relief="solid",
+                        borderwidth=1,
+                        font=("Segoe UI", 9), selectbackground="#2b6cb0", highlightthickness=0)
+        for q, _ in self.faq:
+            lb.insert("end", "  " + q)
+        lb.grid(row=1, column=0, sticky="nsw", padx=(0, 8))
+        from ds4_i18n import language
+        no_spaces = language() in ("ja", "zh", "th")     # sin espacios entre palabras: cortar por carácter
+        box = tk.Text(tab, wrap="char" if no_spaces else "word", width=40, height=14, relief="solid", borderwidth=1,
+                      padx=10, pady=8,
+                      font=("Segoe UI", 9), cursor="arrow", spacing1=2, spacing3=6)
+        box.grid(row=1, column=1, sticky="nsew")
+        box.tag_configure("title", font=("Segoe UI", 10, "bold"), spacing3=8)
+        box.tag_configure("num", font=("Segoe UI", 9, "bold"), foreground="#2b6cb0")
+        box.tag_configure("step", lmargin1=0, lmargin2=22)
+        self.help_list, self.help_box = lb, box
+
+        def show(_=None):
+            sel = lb.curselection()
+            box.config(state="normal")
+            box.delete("1.0", "end")
+            if not sel:
+                box.insert("end", t("Elige una pregunta para ver los pasos."))
+            else:
+                q, steps = self.faq[sel[0]]
+                box.insert("end", q + "\n", "title")
+                for i, s in enumerate(steps, 1):
+                    box.insert("end", f"{i}.  ", ("num", "step"))
+                    box.insert("end", s + "\n", "step")
+            box.config(state="disabled")
+
+        lb.bind("<<ListboxSelect>>", show)
+        lb.selection_set(0)
+        show()
 
     # Controles
     def combo(self, parent, row, label, options, value):

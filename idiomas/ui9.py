@@ -91,4 +91,6 @@ T = {
         "”Automatiskt” använder samma läge som Windows (ljust eller mörkt).",
         "„Automatyczny” używa tego samego trybu co Windows (jasnego lub ciemnego).",
         "“Otomatik”, Windows ile aynı modu kullanır (açık veya koyu)."),
+    "Idioma": ("Language", "Idioma", "Langue", "Sprache", "Lingua", "言語", "语言", "언어", "Язык", "ภาษา", "Språk",
+               "Język", "Dil"),
 }

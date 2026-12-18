@@ -502,8 +502,14 @@ class SettingsWindow:
         self.hp_vol.trace_add("write", lambda *_: self.check_high_volume())
 
         # General
+        # Idioma: arriba y con su propio recuadro, para que se encuentre fácil (también en inglés).
+        lang_title = "🌐  " + t("Idioma")
+        if t("Idioma") != "Language":
+            lang_title += "  ·  Language"
+        lf = ttk.LabelFrame(tab_gen, text=lang_title, padding=(10, 6))
+        lf.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         gen = ttk.LabelFrame(tab_gen, text=t("General"), padding=(10, 6))
-        gen.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        gen.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
         self.gain = self.scale(gen, 0, t("Ganancia (menos = menos saturación):"), 30, 100,
                                round(self.cfg["ganancia"] * 100), suffix=" %")
         self.bright = self.scale(gen, 1, t("Brillo de la luz (0 = apagada):"), 0, 100, self.cfg["brillo"], suffix=" %")
@@ -532,14 +538,12 @@ class SettingsWindow:
                      width=20).pack(side="left", padx=(6, 0))
         ttk.Label(gen, text=t("Los atajos del control (silenciar, mouse y teclas) se eligen en la pestaña Control."),
                   foreground=C["muted"]).grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        lf = ttk.Frame(gen)
-        lf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(lf, text=t("Idioma:")).pack(side="left")
         self.langs = {k: v for k, v in LANGS.items() if k != "auto"}
         self.langs = {"auto": t("Automático (el de Windows: {idioma})", idioma=LANGS[windows_language()]),
                       **self.langs}
         self.lang = tk.StringVar(value=self.langs.get(self.cfg.get("idioma", "auto"), self.langs["auto"]))
-        ttk.Combobox(lf, textvariable=self.lang, values=list(self.langs.values()), state="readonly", width=30,
+        ttk.Combobox(lf, textvariable=self.lang, values=list(self.langs.values()), state="readonly", width=40,
                      height=16).pack(side="left", padx=(6, 0))
         self.lang.trace_add("write", lambda *_: self.change_language())
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
@@ -548,7 +552,7 @@ class SettingsWindow:
 
         # Apagado automático
         pw = ttk.LabelFrame(tab_gen, text=t("Apagado del control"), padding=(10, 6))
-        pw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        pw.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
         row = ttk.Frame(pw)
         row.grid(row=0, column=0, columnspan=3, sticky="w")
         self.idle_on = tk.BooleanVar(value=bool(self.cfg["apagado_auto"]))

@@ -18,6 +18,11 @@ def _log_to_file(name):
         f = open(os.path.join(folder, name), "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stdout or f
         sys.stderr = sys.stderr or f
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(line_buffering=True)   # que cada línea llegue al registro al momento
+        except (AttributeError, ValueError):
+            pass
 
 
 def main():

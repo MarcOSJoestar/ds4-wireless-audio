@@ -108,7 +108,7 @@ class Overlay:
             if warn:
                 text_lines.append("⚠  " + t("Nivel recomendado. Para subir más, confírmalo en Configuración."))
             text = "\n".join(text_lines) if cfg.get("overlay", True) else ""
-            look = (cfg.get("tamano_texto"), cfg.get("alto_contraste"), cfg.get("daltonismo"))
+            look = (cfg.get("tamano_texto"), cfg.get("alto_contraste"), cfg.get("daltonismo"), cfg.get("tema"))
             if look != state.get("look"):            # accesibilidad: tamaño, contraste y colores
                 state["look"], state["shown"] = look, None
                 pal = ds4_theme.palette(cfg)

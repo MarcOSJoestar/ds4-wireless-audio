@@ -68,6 +68,11 @@ FAQ = [
         "Desmarca «Apagar el control si no se usa durante» o elige más minutos.",
         "Revisa la batería en la pestaña Control: con poca batería el control se apaga.",
     ]),
+    ("Cómo activar el modo nocturno", [
+        "Ve a la pestaña Accesibilidad y elige un Tema.",
+        "«Oscuro» es el modo nocturno; «Cálido» es oscuro y con menos luz azul, para usar de noche.",
+        "«Automático» usa el mismo modo que Windows (claro u oscuro).",
+    ]),
     ("Cómo volver al sonido normal de Windows", [
         "Haz clic derecho en el ícono junto al reloj y elige «Salir».",
         "La app devuelve la salida de sonido que tenías antes y la luz del control a la normal.",

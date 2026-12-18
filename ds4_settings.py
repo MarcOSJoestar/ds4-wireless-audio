@@ -824,26 +824,36 @@ class SettingsWindow:
         self.a11y_size = tk.StringVar(value=sizes.get(int(self.cfg["tamano_texto"]), "100 %"))
         ttk.Combobox(box, textvariable=self.a11y_size, values=list(sizes.values()), state="readonly", width=8
                      ).grid(row=0, column=1, sticky="w", padx=(6, 0), pady=3)
+        ttk.Label(box, text=t("Tema:")).grid(row=1, column=0, sticky="w", pady=3)
+        self.themes = translated(ds4_theme.THEMES)
+        self.a11y_theme = tk.StringVar(value=self.themes.get(self.cfg.get("tema"), self.themes["auto"]))
+        ttk.Combobox(box, textvariable=self.a11y_theme, values=list(self.themes.values()), state="readonly",
+                     width=38).grid(row=1, column=1, sticky="w", padx=(6, 0), pady=3)
+        ttk.Label(box, text=t("Los temas oscuros usan grises suaves en vez de negro y blanco puros, para cansar "
+                              "menos la vista. El cálido además quita casi toda la luz azul. Alto contraste tiene prioridad."),
+                  foreground=C["hint"], wraplength=520, justify="left").grid(row=2, column=0, columnspan=2,
+                                                                             sticky="w", pady=(0, 6))
         self.a11y_contrast = tk.BooleanVar(value=bool(self.cfg["alto_contraste"]))
         ttk.Checkbutton(box, text=t("Alto contraste (fondo negro, texto blanco, bordes amarillos)"),
-                        variable=self.a11y_contrast).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+                        variable=self.a11y_contrast).grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.a11y_cb = tk.BooleanVar(value=bool(self.cfg["daltonismo"]))
         ttk.Checkbutton(box, text=t("Colores para daltonismo (azul y naranja en lugar de verde y rojo)"),
-                        variable=self.a11y_cb).grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
+                        variable=self.a11y_cb).grid(row=4, column=0, columnspan=2, sticky="w", pady=(2, 0))
         ttk.Label(box, text=t("Al cambiar estas opciones la ventana se vuelve a abrir. También se aplican al "
                               "cartel en pantalla."), foreground=C["hint"], wraplength=520, justify="left").grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+            row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         def changed(*_):
             size = int(self.a11y_size.get().split()[0])
             new = {"tamano_texto": size, "alto_contraste": bool(self.a11y_contrast.get()),
-                   "daltonismo": bool(self.a11y_cb.get())}
+                   "daltonismo": bool(self.a11y_cb.get()),
+                   "tema": next((k for k, v in self.themes.items() if v == self.a11y_theme.get()), "auto")}
             if all(self.cfg.get(k) == v for k, v in new.items()):
                 return
             self.cfg.update(new)
             self.reopen()
 
-        for var in (self.a11y_size, self.a11y_contrast, self.a11y_cb):
+        for var in (self.a11y_size, self.a11y_contrast, self.a11y_cb, self.a11y_theme):
             var.trace_add("write", changed)
 
     def reopen(self):

@@ -39,6 +39,7 @@ DEFAULTS = {
     "silenciar_audio": False,    # volumen del parlante y audífonos a 0 (en el control)
     "silenciar_mic": False,      # micrófono con ganancia 0 y sin entregar audio
     "tamano_texto": 100,         # % del tamaño de las letras (100, 125, 150, 175)
+    "tema": "auto",              # auto (como Windows) / claro / oscuro / calido
     "alto_contraste": False,     # fondo negro, texto blanco, bordes amarillos
     "daltonismo": False,         # azul/naranja (Okabe-Ito) en vez de verde/rojo
     "idioma": "auto",            # "auto" = el de Windows; o es, en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr

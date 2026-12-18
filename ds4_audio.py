@@ -398,6 +398,13 @@ def main():
     next_vol_step = 0.0
     prebuffer = max(FRAMES_PER_REPORT, round(args.buffer / 1000 * RATE / FRAME_SAMPLES))
     winmm.timeBeginPeriod(1)
+    low_batt, next_batt_check = False, 0.0       # batería baja: luz roja
+
+    def light(cfg):
+        if low_batt:
+            return bytes(ds4_config.light_rgb(ds4_config.LOW_BATTERY_COLOR, max(cfg["brillo"], 60)))
+        return bytes(ds4_config.light_rgb(cfg["color_audifonos" if headphones else "color_parlante"], cfg["brillo"]))
+
     t0 = time.perf_counter()
     t_next = t0 - lead_reports * PERIOD   # los primeros reportes salen sin esperar (reserva)
     print("Reproduciendo en el DS4... (Ctrl+C para detener)")
@@ -418,8 +425,7 @@ def main():
                         jack_changed.set()
                         break
                     # Cambios en vivo: volumen, luz y ganancia, sin cortar el audio.
-                    ctrl[8:11] = bytes(ds4_config.light_rgb(
-                        new["color_audifonos" if headphones else "color_parlante"], new["brillo"]))
+                    ctrl[8:11] = light(new)
                     vol_target = [ds4_config.headphone_volume(new), ds4_config.speaker_volume(new)]
                     ctrl[21] = ctrl[22] = min(ctrl[21], vol_target[0])
                     ctrl[24] = min(ctrl[24], vol_target[1])
@@ -433,6 +439,19 @@ def main():
                         activity[0] = time.monotonic()      # el plazo cuenta desde el cambio
                     idle = {"on": bool(new["apagado_auto"]), "min": float(new["apagado_min"])}
                     live_cfg = new
+            if args.auto and time.perf_counter() >= next_batt_check:
+                next_batt_check = time.perf_counter() + 0.5
+                b = ds4_config.battery()
+                low = low_batt
+                if not b or b["cargando"] or b["pct"] >= ds4_config.LOW_BATTERY_RESET_PCT:
+                    low = False
+                elif b["pct"] <= ds4_config.LOW_BATTERY_PCT:
+                    low = True
+                if low != low_batt:
+                    low_batt = low
+                    print("Batería baja: luz roja" if low else "Batería bien: luz normal")
+                    ctrl[8:11] = light(live_cfg)
+                    send(ctrl)
             if idle["on"] and time.monotonic() - activity[0] > idle["min"] * 60:
                 print(f"Sin uso durante {idle['min']:g} min: apagando el control")
                 from ds4_power import power_off

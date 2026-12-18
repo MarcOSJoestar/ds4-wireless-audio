@@ -80,6 +80,33 @@ class Supervisor:
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
         self.audio_kind = None      # "parlante" / "audifonos" ya avisado
         self.detected_at = 0.0      # recién conectado: falta el aviso
+        self.battery = None         # (porcentaje, cargando) del control conectado
+        self.low_warned = False     # ya se avisó la batería baja (se rearma al cargar)
+
+    def battery_text(self):
+        if not self.battery:
+            return ""
+        pct, charging = self.battery
+        return (t("Batería: {pct} % (cargando)", pct=pct) if charging
+                else t("Batería: {pct} %", pct=pct))
+
+    def battery_changed(self, pct, charging):
+        """Lo llama el lector del control (cada vez que cambia la batería)."""
+        self.battery = (pct, charging)
+        if charging or pct >= ds4_config.LOW_BATTERY_RESET_PCT:
+            self.low_warned = False
+        elif pct <= ds4_config.LOW_BATTERY_PCT and not self.low_warned:
+            self.low_warned = True
+            log(f"Batería baja: {pct} %")
+            self.notify(t("Batería del control baja ({pct} %). Conéctalo con un cable USB para cargarlo.", pct=pct))
+        self.update_title()
+        if self.icon:
+            self.icon.update_menu()
+
+    def update_title(self):
+        if self.icon:
+            extra = f" · {self.battery_text()}" if self.battery else ""
+            self.icon.title = f"DS4 Wireless Audio: {self.status}{extra}"[:127]
 
     def notify(self, message):
         """Aviso de Windows junto al reloj (si está activado en la configuración)."""
@@ -95,6 +122,9 @@ class Supervisor:
             return
         first, self.was_present = self.was_present is None, present
         self.audio_kind = None
+        if not present:
+            self.battery = None
+            self.update_title()
         if present:
             self.detected_at = time.time()    # el aviso sale junto con el del audio (uno tapa al otro)
         elif not first and not self.off_until_gone:
@@ -146,7 +176,7 @@ class Supervisor:
         self.status = status
         if self.icon:
             self.icon.icon = ICON_ON if streaming else ICON_WAIT
-            self.icon.title = f"DS4 Wireless Audio: {status}"
+        self.update_title()
 
     def start_stream(self):
         os.makedirs(LOG_DIR, exist_ok=True)
@@ -339,6 +369,8 @@ def main():
     sup = Supervisor()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),
+        pystray.MenuItem(lambda item: "🔋 " + sup.battery_text(), None, enabled=False,
+                         visible=lambda item: sup.battery is not None),
         pystray.MenuItem(lambda item: t("Configuración…"), sup.open_settings, default=True),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(lambda item: t("Silenciar audio"), lambda icon, item: sup.toggle("silenciar_audio"),
@@ -364,7 +396,7 @@ def main():
         if sup.icon:
             sup.icon.update_menu()        # marcas de Silenciar en el menú (el overlay ya lo muestra en pantalla)
 
-    sup.mapper = Mapper(on_toggle=toggled, log=log)
+    sup.mapper = Mapper(on_toggle=toggled, log=log, on_battery=sup.battery_changed)
     sup.mapper.start()
     from ds4_overlay import Overlay
     sup.overlay = Overlay()

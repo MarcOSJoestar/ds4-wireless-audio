@@ -434,8 +434,18 @@ class SettingsWindow:
         main.grid(sticky="nsew")
         main.columnconfigure(0, weight=1)
         main.rowconfigure(1, weight=1)
-        self.status = ttk.Label(main, text=controller_status(), foreground=C["muted"])
-        self.status.grid(row=0, column=0, columnspan=2, sticky="w")
+        top = ttk.Frame(main)
+        top.grid(row=0, column=0, columnspan=2, sticky="w")
+        self.status = ttk.Label(top, text=controller_status(), foreground=C["muted"])
+        self.status.pack(side="left")
+        # Batería: siempre a la vista (la anota la bandeja; sin datos recientes no se muestra).
+        self.batt_box = ttk.Frame(top)
+        self.batt_icon = tk.Canvas(self.batt_box, width=30, height=14, highlightthickness=0,
+                                   bg=C["bg"] or ttk.Style().lookup("TFrame", "background"))
+        self.batt_icon.pack(side="left", padx=(14, 4))
+        self.batt_label = ttk.Label(self.batt_box)
+        self.batt_label.pack(side="left")
+        self._batt_shown, self._next_batt = "unset", 0.0
         self._status_text, self._next_status, self._ctl_retry = None, time.monotonic() + 2, 0.0
         # Silenciar: siempre a mano, arriba a la derecha.
         mutes = ttk.Frame(main)
@@ -1196,6 +1206,28 @@ class SettingsWindow:
         self.btn_play.config(text="■ " + t("Detener") if m.playing else "▶ " + t("Reproducir"),
                              state="normal" if has_take or m.playing else "disabled")
 
+    def show_battery(self, b):
+        """Visor de batería de arriba: dibujo con el nivel, porcentaje y si está cargando."""
+        key = (b["pct"], bool(b["cargando"])) if b else None
+        if key == self._batt_shown:
+            return
+        self._batt_shown = key
+        if not b:
+            self.batt_box.pack_forget()
+            return
+        pct, charging = key
+        color = (C["ok"] if charging or pct > 20 else C["warn"] if pct > conf.LOW_BATTERY_PCT else C["error"])
+        c = self.batt_icon
+        c.delete("all")
+        c.create_rectangle(1, 1, 25, 13, outline=C["fg"], width=1)
+        c.create_rectangle(26, 4, 29, 10, fill=C["fg"], outline="")
+        c.create_rectangle(3, 3, 3 + round(21 * max(pct, 5) / 100), 11, fill=color, outline="")
+        text = (t("Batería: {pct} % (cargando)", pct=pct) if charging else t("Batería: {pct} %", pct=pct))
+        if conf.battery_low(b):
+            text += "  —  " + t("¡Cárgalo pronto!")
+        self.batt_label.config(text=text, foreground=color if conf.battery_low(b) else C["muted"])
+        self.batt_box.pack(side="left")
+
     def status_now(self):
         """Volver a mirar si el DS4 está conectado (en segundo plano: buscarlo tarda un poco)."""
         self._next_status = time.monotonic() + 2
@@ -1209,6 +1241,9 @@ class SettingsWindow:
         m = self.mictest
         if time.monotonic() >= self._next_status:        # estado del control arriba, siempre al día
             self.status_now()
+        if time.monotonic() >= self._next_batt:
+            self._next_batt = time.monotonic() + 1.0
+            self.show_battery(conf.battery())
         if self._status_text is not None:
             if self._status_text != self.status.cget("text"):
                 self.status.config(text=self._status_text)
@@ -1372,8 +1407,7 @@ class SettingsWindow:
             s = st["estado"]
             parts = [t("Presiona botones, mueve los sticks y aprieta L2/R2.")]
             if s is not None:
-                level = s & 0x0F
-                pct = min(100, level * 10) if s & 0x10 else min(100, level * 10 + 5)
+                pct, _ = conf.battery_from_state(s)
                 parts.append(t("Batería:\u00a0~{pct}\u00a0% (cargando).", pct=pct) if s & 0x10
                              else t("Batería:\u00a0~{pct}\u00a0%.", pct=pct))
                 parts.append(t("Audífonos: sí; micrófono: sí.") if s & 0x60 == 0x60 else

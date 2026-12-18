@@ -1,0 +1,31 @@
+# Visor de batería y aviso de batería baja. (en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr)
+T = {
+    "Batería: {pct} %": ("Battery: {pct} %", "Bateria: {pct} %", "Batterie : {pct} %", "Akku: {pct} %",
+                         "Batteria: {pct} %", "バッテリー: {pct} %", "电量：{pct} %", "배터리: {pct} %",
+                         "Батарея: {pct} %", "แบตเตอรี่: {pct} %", "Batteri: {pct} %", "Bateria: {pct} %",
+                         "Pil: %{pct}"),
+    "Batería: {pct} % (cargando)": (
+        "Battery: {pct} % (charging)", "Bateria: {pct} % (carregando)", "Batterie : {pct} % (en charge)",
+        "Akku: {pct} % (lädt)", "Batteria: {pct} % (in carica)", "バッテリー: {pct} %（充電中）",
+        "电量：{pct} %（充电中）", "배터리: {pct} % (충전 중)", "Батарея: {pct} % (заряжается)",
+        "แบตเตอรี่: {pct} % (กำลังชาร์จ)", "Batteri: {pct} % (laddas)", "Bateria: {pct} % (ładowanie)",
+        "Pil: %{pct} (şarj oluyor)"),
+    "¡Cárgalo pronto!": ("Charge it soon!", "Carregue logo!", "Rechargez-la bientôt !", "Bald aufladen!",
+                         "Ricaricalo presto!", "早めに充電してください", "请尽快充电！", "곧 충전하세요!",
+                         "Скоро зарядите!", "ควรชาร์จเร็ว ๆ นี้!", "Ladda snart!", "Naładuj wkrótce!",
+                         "Yakında şarj edin!"),
+    "Batería del control baja ({pct} %). Conéctalo con un cable USB para cargarlo.": (
+        "Controller battery low ({pct} %). Connect it with a USB cable to charge it.",
+        "Bateria do controle baixa ({pct} %). Conecte um cabo USB para carregar.",
+        "Batterie de la manette faible ({pct} %). Branchez-la avec un câble USB pour la recharger.",
+        "Controller-Akku schwach ({pct} %). Zum Laden mit einem USB-Kabel verbinden.",
+        "Batteria del controller scarica ({pct} %). Collegalo con un cavo USB per ricaricarlo.",
+        "コントローラーのバッテリー残量が少なくなっています（{pct} %）。USB ケーブルで接続して充電してください。",
+        "手柄电量低（{pct} %）。请用 USB 数据线连接充电。",
+        "컨트롤러 배터리가 부족합니다({pct} %). USB 케이블로 연결해 충전하세요.",
+        "Низкий заряд геймпада ({pct} %). Подключите его USB-кабелем, чтобы зарядить.",
+        "แบตเตอรี่จอยใกล้หมด ({pct} %) เสียบสาย USB เพื่อชาร์จ",
+        "Handkontrollens batteri är lågt ({pct} %). Anslut den med en USB-kabel för att ladda.",
+        "Niski poziom baterii kontrolera ({pct} %). Podłącz go kablem USB, aby naładować.",
+        "Kumanda pili zayıf (%{pct}). Şarj etmek için USB kablosuyla bağlayın."),
+}

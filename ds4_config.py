@@ -84,6 +84,45 @@ MIC_REQUEST_TTL = 3.0
 STREAM_MUTEX = "Local\\DS4WirelessAudioStream"     # existe mientras ds4_audio.py está enviando
 
 
+# Batería del control: la anota la bandeja (que lee el control todo el tiempo) y la leen la ventana y el envío.
+BATTERY_PATH = os.path.join(CONFIG_DIR, "bateria.json")
+LOW_BATTERY_PCT = 5          # aviso y luz roja
+LOW_BATTERY_RESET_PCT = 25   # volver a avisar solo después de cargar o de subir de aquí (5↔15 % titila)
+BATTERY_STALE_S = 15         # sin datos recientes = control desconectado
+LOW_BATTERY_COLOR = "ff0000"
+
+
+def battery_from_state(s):
+    """(porcentaje, cargando) desde el byte de estado del reporte del DS4."""
+    level, charging = s & 0x0F, bool(s & 0x10)
+    return (min(100, level * 10) if charging else min(100, level * 10 + 5)), charging
+
+
+def write_battery(pct, charging):
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = BATTERY_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"pct": pct, "cargando": charging, "t": time.time()}, f)
+        os.replace(tmp, BATTERY_PATH)
+    except OSError:
+        pass
+
+
+def battery():
+    """{pct, cargando} del control conectado, o None si no hay datos recientes."""
+    try:
+        with open(BATTERY_PATH, encoding="utf-8") as f:
+            b = json.load(f)
+        return b if time.time() - float(b.get("t", 0)) < BATTERY_STALE_S else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def battery_low(b):
+    return bool(b) and not b.get("cargando") and int(b.get("pct", 100)) <= LOW_BATTERY_PCT
+
+
 # Órdenes al envío en curso (vibración): el envío escucha en un puerto UDP y lo anota aquí.
 STREAM_INFO_PATH = os.path.join(CONFIG_DIR, "envio.json")
 

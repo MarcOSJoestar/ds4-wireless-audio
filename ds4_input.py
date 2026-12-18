@@ -209,8 +209,9 @@ def combo_problem(buttons, others=()):
 class Mapper:
     """Hilo que lee el DS4 y lo traduce a mouse/teclado según la configuración."""
 
-    def __init__(self, on_toggle=None, log=print):
+    def __init__(self, on_toggle=None, log=print, on_battery=None):
         self.on_toggle = on_toggle          # aviso al usar un atajo: on_toggle(clave, activo)
+        self.on_battery = on_battery        # batería: on_battery(porcentaje, cargando)
         self.log = log
         self.stop = threading.Event()
         self.thread = None
@@ -248,6 +249,7 @@ class Mapper:
         repeat_at = {}                   # atajo de volumen -> cuándo repetir el paso si se mantiene
         acc = [0.0, 0.0, 0.0]            # restos de movimiento y rueda
         last_touch = None
+        batt, next_batt, batt_written = None, 0.0, 0.0
         t_prev = time.perf_counter()
         try:
             while not self.stop.is_set():
@@ -258,6 +260,15 @@ class Mapper:
                     continue
                 now = time.perf_counter()
                 dt, t_prev = min(0.05, now - t_prev), now
+                if st["estado"] is not None and now >= next_batt:      # batería: una vez por segundo
+                    next_batt = now + 1.0
+                    b = conf.battery_from_state(st["estado"])
+                    if b != batt or now - batt_written >= 5:
+                        conf.write_battery(*b)
+                        batt_written = now
+                        if b != batt and self.on_battery:
+                            self.on_battery(*b)
+                        batt = b
                 if now >= next_cfg:
                     next_cfg = now + 0.5
                     m = conf.mtime()

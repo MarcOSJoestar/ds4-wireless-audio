@@ -34,6 +34,7 @@ def keys():
     found += list(c.MODES.values())
     found += [p["nombre"] for p in c.SPEAKER_PRESETS.values()] + [p["nombre"] for p in c.HEADPHONE_PRESETS.values()]
     found += list(i.STICKS.values()) + list(OVERLAY_POS.values()) + list(i.BUTTON_NAMES.values())
+    found += list(i.PRESET_NAMES.values()) + list(i.PRESET_INFO.values())
     found += [a for a in i.ACTIONS if not (a.startswith("F") and a[1:].isdigit())]
     found += [c.DEFAULTS["nombre_salida"], "desde el menú", "sin uso"]
     found += ["panel táctil"] + [i.combo_problem(b, o) for b, o in

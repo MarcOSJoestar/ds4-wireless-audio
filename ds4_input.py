@@ -73,6 +73,37 @@ ACTIONS.update({c: ("tecla", ord(c), False) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ
 DEFAULT_MAP = {"R2b": "Clic izquierdo", "L2b": "Clic derecho", "R3": "Clic central", "panel": "Clic izquierdo",
                "equis": "Enter", "circulo": "Esc", "arriba": "Flecha arriba", "abajo": "Flecha abajo",
                "izquierda": "Flecha izquierda", "derecha": "Flecha derecha"}
+# Perfiles predefinidos (para no tener que elegir botón por botón). "personalizado" = lo que elija el usuario.
+PRESETS = {
+    "estandar": {"stick": "derecho", "rueda": "izquierdo", "panel": True, "botones": dict(DEFAULT_MAP)},
+    "solo_mouse": {"stick": "derecho", "rueda": "izquierdo", "panel": True,
+                   "botones": {"R2b": "Clic izquierdo", "L2b": "Clic derecho", "R3": "Clic central",
+                               "panel": "Clic izquierdo"}},
+    "multimedia": {"stick": "derecho", "rueda": "izquierdo", "panel": True,
+                   "botones": dict(DEFAULT_MAP, triangulo="Reproducir/Pausa", L1="Pista anterior",
+                                   R1="Siguiente pista")},
+}
+PRESET_NAMES = {"estandar": "Estándar (recomendado)", "solo_mouse": "Solo mouse",
+                "multimedia": "Videos y música", "personalizado": "Personalizado"}
+PRESET_INFO = {
+    "estandar": "Stick derecho: puntero · stick izquierdo: rueda · R2 o clic del panel: clic · L2: clic derecho · "
+                "✕: Enter · ○: Esc · cruceta: flechas.",
+    "solo_mouse": "Solo el puntero y los clics: R2 o clic del panel: clic · L2: clic derecho · R3: clic central. "
+                  "Los demás botones no hacen nada.",
+    "multimedia": "Como Estándar, y además △: reproducir/pausa · L1 / R1: pista anterior / siguiente.",
+    "personalizado": "Elige qué hace cada botón.",
+}
+
+
+def preset_of(cfg):
+    """Perfil que coincide con la configuración (o "personalizado")."""
+    for key, p in PRESETS.items():
+        if (cfg.get("mouse_stick"), cfg.get("mouse_rueda"), bool(cfg.get("mouse_panel")),
+                cfg.get("mouse_botones")) == (p["stick"], p["rueda"], p["panel"], p["botones"]):
+            return key
+    return "personalizado"
+
+
 STICKS = {"derecho": "Stick derecho", "izquierdo": "Stick izquierdo", "ninguno": "Ninguno"}
 
 # --- SendInput ---
@@ -235,8 +266,10 @@ class Mapper:
                 pressed = st["botones"]
                 # Atajos: se disparan cuando la combinación queda completa (no mientras se mantiene).
                 # (en pausa mientras la ventana graba una combinación nueva)
+                # Con mouse y teclas activado no hay atajos de volumen: L2/R2 y el panel hacen clic.
                 combos = {} if time.time() < cfg.get("atajos_pausa", 0) else \
-                    {k: set(v) for k, v in cfg["atajos"].items() if len(v) >= 2}
+                    {k: set(v) for k, v in cfg["atajos"].items() if len(v) >= 2
+                     and not (cfg["mouse_activo"] and k in conf.VOLUME_SHORTCUTS)}
                 in_combo = set()
                 for key, need in combos.items():
                     if need <= pressed:

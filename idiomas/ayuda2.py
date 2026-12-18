@@ -151,27 +151,6 @@ T = {
         "如何将手柄用作鼠标", "컨트롤러를 마우스로 사용하는 방법", "Как использовать геймпад как мышь",
         "วิธีใช้จอยเป็นเมาส์", "Så använder du handkontrollen som mus", "Jak używać kontrolera jako myszy",
         "Kumanda fare olarak nasıl kullanılır"),
-    "El stick derecho mueve el puntero y el izquierdo hace de rueda.": (
-        "The right stick moves the pointer and the left stick scrolls.", "O analógico direito move o ponteiro e o esquerdo rola a página.",
-        "Le stick droit déplace le pointeur et le gauche fait défiler.", "Der rechte Stick bewegt den Zeiger, der linke scrollt.",
-        "La levetta destra muove il puntatore e la sinistra scorre.", "右スティックでポインターを動かし、左スティックでスクロールします。",
-        "右摇杆移动指针，左摇杆用作滚轮。", "오른쪽 스틱은 포인터를 움직이고 왼쪽 스틱은 스크롤합니다.",
-        "Правый стик двигает указатель, левый прокручивает.", "อนาล็อกขวาขยับตัวชี้ อนาล็อกซ้ายใช้เลื่อน",
-        "Höger spak flyttar pekaren och vänster scrollar.", "Prawa gałka porusza wskaźnikiem, lewa przewija.",
-        "Sağ çubuk işaretçiyi hareket ettirir, sol çubuk kaydırır."),
-    "R2 es clic izquierdo y L2 clic derecho; puedes cambiar cada botón en la lista.": (
-        "R2 is left click and L2 right click; you can change each button in the list.",
-        "R2 é clique esquerdo e L2 clique direito; você pode mudar cada botão na lista.",
-        "R2 fait clic gauche et L2 clic droit ; chaque bouton se change dans la liste.",
-        "R2 ist Linksklick und L2 Rechtsklick; jede Taste lässt sich in der Liste ändern.",
-        "R2 è il clic sinistro e L2 il destro; puoi cambiare ogni pulsante nell’elenco.",
-        "R2 が左クリック、L2 が右クリックです。各ボタンは一覧で変更できます。", "R2 为左键，L2 为右键；可以在列表中更改每个按键。",
-        "R2는 왼쪽 클릭, L2는 오른쪽 클릭이며 목록에서 버튼마다 바꿀 수 있습니다.",
-        "R2 — левый щелчок, L2 — правый; любую кнопку можно изменить в списке.",
-        "R2 คือคลิกซ้าย L2 คือคลิกขวา และเปลี่ยนแต่ละปุ่มได้ในรายการ",
-        "R2 är vänsterklick och L2 högerklick; du kan ändra varje knapp i listan.",
-        "R2 to lewy klik, a L2 prawy; każdy przycisk zmienisz na liście.",
-        "R2 sol tık, L2 sağ tıktır; listeden her düğmeyi değiştirebilirsiniz."),
     # 10
     "El control se apaga solo": (
         "The controller turns off by itself", "O controle desliga sozinho", "La manette s’éteint toute seule",

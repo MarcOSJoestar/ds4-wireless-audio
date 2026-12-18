@@ -279,10 +279,15 @@ class MicTest:
             self.playing = None
 
 
-from ds4_input import ACTIONS, BUTTON_NAMES, DEFAULT_MAP, STICKS, parse_state  # noqa: E402
+from ds4_input import ACTIONS, BUTTON_NAMES, DEFAULT_MAP, PRESET_INFO, PRESET_NAMES, PRESETS, STICKS, parse_state, preset_of  # noqa: E402
 
 OVERLAY_POS = {"arriba_derecha": "arriba a la derecha", "arriba_izquierda": "arriba a la izquierda",
                "abajo_derecha": "abajo a la derecha", "abajo_izquierda": "abajo a la izquierda"}
+
+
+def VOLUME_IN_MOUSE_NOTE():
+    return t("Con «Mouse y teclas» activado no se pueden usar los atajos de volumen (L2, R2 y el panel táctil "
+             "hacen clic). Cambia el volumen en la pestaña Audio, o desactiva el mouse con su atajo.")
 
 
 def translated(options):
@@ -623,8 +628,10 @@ class SettingsWindow:
                 row=r, column=3, padx=2, pady=1)
         ttk.Button(sc, text=t("Atajos predeterminados"), command=self.default_shortcuts).grid(
             row=len(names), column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Label(sc, text=VOLUME_IN_MOUSE_NOTE(), foreground=C["hint"], wraplength=600).grid(
+            row=len(names) + 1, column=0, columnspan=4, sticky="w", pady=(4, 0))
         self.sc_note = ttk.Label(sc, text="", wraplength=600)
-        self.sc_note.grid(row=len(names) + 1, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self.sc_note.grid(row=len(names) + 2, column=0, columnspan=4, sticky="w", pady=(4, 0))
         self.capture = None          # {"key", "best", "until"} mientras se graba una combinación
         self.refresh_shortcuts()
         self.prev_buttons = set()
@@ -639,20 +646,30 @@ class SettingsWindow:
         self.m_on = tk.BooleanVar(value=bool(self.cfg["mouse_activo"]))
         ttk.Checkbutton(mo, text=t("Activado (también con el atajo del control, ver pestaña Control)"),
                         variable=self.m_on).grid(row=0, column=0, columnspan=4, sticky="w")
-        ttk.Label(mo, text=t("Puntero:")).grid(row=1, column=0, sticky="w", pady=3)
+        # Perfil predefinido: los usuarios básicos eligen uno y listo; "Personalizado" muestra todas las opciones.
+        ttk.Label(mo, text=t("Perfil:")).grid(row=1, column=0, sticky="w", pady=3)
+        self.presets = translated(PRESET_NAMES)
+        self.m_preset = tk.StringVar(value=self.presets[preset_of(self.cfg)])
+        ttk.Combobox(mo, textvariable=self.m_preset, values=list(self.presets.values()), state="readonly", width=24
+                     ).grid(row=1, column=1, columnspan=3, sticky="w", pady=3)
+        self.m_preset_info = ttk.Label(mo, text="", foreground=C["hint"], wraplength=560)
+        self.m_preset_info.grid(row=2, column=0, columnspan=4, sticky="w", pady=(0, 4))
+        self.m_adv = adv = ttk.Frame(mo)
+        adv.grid(row=3, column=0, columnspan=4, sticky="w")
+        ttk.Label(adv, text=t("Puntero:")).grid(row=0, column=0, sticky="w", pady=3)
         self.sticks = translated(STICKS)
         self.m_stick = tk.StringVar(value=self.sticks.get(self.cfg["mouse_stick"], self.sticks["derecho"]))
-        ttk.Combobox(mo, textvariable=self.m_stick, values=list(self.sticks.values()), state="readonly", width=15
-                     ).grid(row=1, column=1, sticky="w", pady=3)
-        ttk.Label(mo, text=t("Rueda:")).grid(row=1, column=2, sticky="e", padx=(12, 4), pady=3)
+        ttk.Combobox(adv, textvariable=self.m_stick, values=list(self.sticks.values()), state="readonly", width=15
+                     ).grid(row=0, column=1, sticky="w", pady=3)
+        ttk.Label(adv, text=t("Rueda:")).grid(row=0, column=2, sticky="e", padx=(12, 4), pady=3)
         self.m_wheel = tk.StringVar(value=self.sticks.get(self.cfg["mouse_rueda"], self.sticks["izquierdo"]))
-        ttk.Combobox(mo, textvariable=self.m_wheel, values=list(self.sticks.values()), state="readonly", width=15
-                     ).grid(row=1, column=3, sticky="w", pady=3)
+        ttk.Combobox(adv, textvariable=self.m_wheel, values=list(self.sticks.values()), state="readonly", width=15
+                     ).grid(row=0, column=3, sticky="w", pady=3)
         self.m_panel = tk.BooleanVar(value=bool(self.cfg["mouse_panel"]))
-        ttk.Checkbutton(mo, text=t("Panel táctil como touchpad (desliza el dedo para mover el puntero)"),
-                        variable=self.m_panel).grid(row=2, column=0, columnspan=4, sticky="w")
-        self.m_speed = self.scale(mo, 3, t("Velocidad:"), 0, 100, self.cfg["mouse_velocidad"], suffix=" %")
-        bt = ttk.LabelFrame(tab_mouse, text=t("Botones (clic o tecla)"), padding=(10, 6))
+        ttk.Checkbutton(adv, text=t("Panel táctil como touchpad (desliza el dedo para mover el puntero)"),
+                        variable=self.m_panel).grid(row=1, column=0, columnspan=4, sticky="w")
+        self.m_speed = self.scale(mo, 4, t("Velocidad:"), 0, 100, self.cfg["mouse_velocidad"], suffix=" %")
+        self.m_buttons = bt = ttk.LabelFrame(tab_mouse, text=t("Botones (clic o tecla)"), padding=(10, 6))
         bt.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
         self.m_map = {}
         mapping = self.cfg["mouse_botones"]
@@ -666,6 +683,10 @@ class SettingsWindow:
             self.m_map[key] = var
         ttk.Label(tab_mouse, text=t("Los juegos también reciben los botones: desactívalo para jugar."),
                   foreground=C["hint"]).grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        ttk.Label(tab_mouse, text=VOLUME_IN_MOUSE_NOTE(), foreground=C["hint"], wraplength=600
+                  ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.m_preset.trace_add("write", lambda *_: self.on_preset())
+        self.show_preset()
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
 
@@ -914,6 +935,31 @@ class SettingsWindow:
         var.options = options
         return var
 
+    def preset_key(self):
+        return next((k for k, v in self.presets.items() if v == self.m_preset.get()), "personalizado")
+
+    def show_preset(self):
+        """Con un perfil predefinido se ocultan las opciones detalladas (solo queda la velocidad)."""
+        key = self.preset_key()
+        self.m_preset_info.config(text=t(PRESET_INFO[key]))
+        if key == "personalizado":
+            self.m_adv.grid()
+            self.m_buttons.grid()
+        else:
+            self.m_adv.grid_remove()
+            self.m_buttons.grid_remove()
+
+    def on_preset(self):
+        key = self.preset_key()
+        if key != "personalizado":              # aplicar el perfil (lo de "Personalizado" queda como está)
+            p = PRESETS[key]
+            self.m_stick.set(self.sticks[p["stick"]])
+            self.m_wheel.set(self.sticks[p["rueda"]])
+            self.m_panel.set(p["panel"])
+            for k, var in self.m_map.items():
+                var.set(self.actions.get(p["botones"].get(k, "(nada)"), t("(nada)")))
+        self.show_preset()
+
     def scale(self, parent, row, label, lo, hi, value, suffix=""):
         ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
         var = tk.IntVar(value=int(value))
@@ -1072,6 +1118,7 @@ class SettingsWindow:
         mapping = d["mouse_botones"] if isinstance(d["mouse_botones"], dict) else DEFAULT_MAP
         for k, var in self.m_map.items():
             var.set(self.actions.get(mapping.get(k, "(nada)"), t("(nada)")))
+        self.m_preset.set(self.presets[preset_of(dict(d, mouse_botones=mapping))])
 
     def undo(self):
         self.load_values(self.original)

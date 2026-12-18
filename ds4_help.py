@@ -49,6 +49,7 @@ FAQ = [
         "En el control: panel táctil + R2 sube y panel táctil + L2 baja (mantenlos apretados para seguir subiendo o bajando).",
         "O en la pestaña Audio, con la barra de Volumen del parlante o de los audífonos.",
         "Para cuidar tu audición, los audífonos no pasan del nivel recomendado sin confirmarlo en esta ventana; la confirmación dura 20 horas.",
+        "Con «Mouse y teclas» activado los atajos de volumen no funcionan, porque L2, R2 y el panel táctil hacen clic.",
     ]),
     ("El cartel de silenciado no se ve en un juego", [
         "Windows no deja dibujar encima de los juegos en pantalla completa exclusiva.",
@@ -57,8 +58,9 @@ FAQ = [
     ]),
     ("Cómo usar el control como mouse", [
         "Ve a la pestaña Mouse y teclas y marca «Activado», o pulsa panel táctil + Options en el control.",
-        "El stick derecho mueve el puntero y el izquierdo hace de rueda.",
-        "R2 es clic izquierdo y L2 clic derecho; puedes cambiar cada botón en la lista.",
+        "Elige un perfil: «Estándar» sirve para la mayoría; «Solo mouse» deja solo el puntero y los clics; «Videos y música» agrega reproducir/pausa y cambiar de pista.",
+        "En «Estándar», el stick derecho mueve el puntero, el izquierdo hace de rueda, R2 es clic izquierdo y L2 clic derecho.",
+        "Con el perfil «Personalizado» puedes elegir qué hace cada botón.",
         "Desactívalo antes de jugar, porque los juegos también reciben los botones.",
     ]),
     ("El control se apaga solo", [

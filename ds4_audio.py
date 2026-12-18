@@ -1,0 +1,523 @@
+﻿"""Reproduce audio en el parlante (o auriculares) de un DS4 conectado por Bluetooth.
+
+Fuentes:
+  python ds4_audio.py --file cancion.mp3       cualquier archivo que lea ffmpeg
+  python ds4_audio.py --loopback               todo lo que suena en el PC (salida predeterminada)
+  python ds4_audio.py --demo                   melodía de prueba generada
+Opciones: --headset  --vol 0-79  --seconds N  --gain X
+Ctrl+C para detener.
+"""
+import argparse
+import collections
+import ctypes
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from ctypes import wintypes
+
+from probe_ds4 import FILE_SHARE_RW, GENERIC_READ, GENERIC_WRITE, INVALID, OPEN_EXISTING, find_ds4_path, k32
+from sbc_repack import iter_mono_frames, mono_to_dual
+from sbc_tone import build_frame
+from tone_test import control_block, with_crc
+
+RATE = 32000
+FRAME_SAMPLES = 128          # 16 bloques x 8 subbandas
+# Reportes de audio: id -> (tramas SBC por reporte, tamaño total). 0x14: 2 tramas/8 ms; 0x17: 4 tramas/16 ms.
+REPORTS = {0x12: (1, 142), 0x13: (2, 206), 0x14: (2, 270), 0x17: (4, 462)}
+FRAMES_PER_REPORT = 4        # se ajusta en main() según --report
+PERIOD = FRAMES_PER_REPORT * FRAME_SAMPLES / RATE
+MAX_QUEUE = 25               # ~100 ms: por encima se descartan tramas viejas
+winmm = ctypes.WinDLL("winmm")
+
+
+def find_ffmpeg():
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    pattern = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin\ffmpeg.exe")
+    hits = glob.glob(pattern)
+    if not hits:
+        sys.exit("No encontré ffmpeg (winget install Gyan.FFmpeg).")
+    return hits[0]
+
+
+def start_encoder(args):
+    out = ["-ac", "1", "-ar", str(RATE), "-c:a", "sbc", "-b:a", str((8 + 2 * args.bitpool) * 2000), "-flush_packets", "1", "-f", "sbc", "pipe:1"]
+    base = [find_ffmpeg(), "-hide_banner", "-loglevel", "error"]
+    gain = ["-af", f"volume={args.gain}"]
+    if args.loopback:
+        cmd = base + ["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0"] + out   # ganancia: en Python
+    elif args.demo:
+        notes = "+".join(f"sin(2*PI*{f}*t)*between(t,{i * 0.4:.2f},{i * 0.4 + 0.35:.2f})"
+                         for i, f in enumerate([262, 294, 330, 349, 392, 440, 494, 523]))
+        cmd = base + ["-f", "lavfi", "-i", f"aevalsrc='0.5*({notes})':s={RATE}:d=3.4"] + gain + out
+    else:
+        cmd = base + ["-i", args.file] + gain + out
+    stdin = subprocess.PIPE if args.loopback else subprocess.DEVNULL
+    return subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, bufsize=0)
+
+
+SOUND_THRESHOLD = 0.002     # pico (~-54 dBFS) por encima del cual "está sonando algo"
+MIC_SPEECH_THRESHOLD = 0.1  # pico del micrófono (~-20 dBFS) que cuenta como voz
+
+
+def loopback_capture(proc, stop, device=None, gain=None, activity=None):
+    """Captura en vivo. Sin `device`: lo que suena en la salida predeterminada (loopback).
+    Con `device`: una entrada cuyo nombre contenga ese texto (p. ej. 'CABLE Output' de VB-Cable)."""
+    import numpy as np
+    import soundcard as sc
+    if device:
+        matches = [m for m in sc.all_microphones() if device.lower() in m.name.lower()]
+        if not matches:
+            print(f"No encontré la entrada '{device}'. Entradas disponibles:")
+            for m in sc.all_microphones():
+                print("  -", m.name)
+            stop.set()
+            return
+        mic = matches[0]
+        print(f"Capturando de: {mic.name}")
+    else:
+        speaker = sc.default_speaker()
+        print(f"Capturando lo que suena en: {speaker.name}")
+        mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+    with mic.recorder(samplerate=RATE, channels=2, blocksize=256) as rec:
+        while not stop.is_set():
+            data = rec.record(numframes=256)
+            mono = np.clip(data.mean(axis=1) * (gain[0] if gain else 1.0), -1, 1)
+            if activity is not None and np.abs(mono).max() > SOUND_THRESHOLD:
+                activity[0] = time.monotonic()
+            try:
+                proc.stdin.write((mono * 32767).astype("<i2").tobytes())
+            except (BrokenPipeError, OSError):
+                break
+
+
+def encoder_reader(proc, queue, lock, stop, live, mono=False):
+    """Lee tramas de ffmpeg. Con un archivo, espera si la cola está llena: el pipe frena a ffmpeg."""
+    buf = b""
+    while not stop.is_set():
+        chunk = proc.stdout.read(4096)
+        if not chunk:
+            break
+        buf += chunk
+        used = 0
+        for fr in iter_mono_frames(buf):
+            dual, n = (fr, len(fr)) if mono else mono_to_dual(fr)
+            used += n
+            while not live and len(queue) >= MAX_QUEUE and not stop.is_set():
+                time.sleep(PERIOD / 2)
+            with lock:
+                queue.append(dual)
+        buf = buf[used:]
+    stop.set()
+
+
+HEADPHONES_BIT = 0x20     # byte 32 del reporte 0x11 por Bluetooth: bit 5 = audífonos enchufados
+EXIT_JACK_CHANGED = 3     # código de salida: reiniciar ya (cambió el jack o una opción que cambia el formato)
+EXIT_POWERED_OFF = 4      # código de salida: se apagó el control por inactividad
+RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada")   # requieren reiniciar el envío
+
+
+def open_ds4(path):
+    h = k32.CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
+    if h == INVALID:
+        sys.exit(f"No se pudo abrir el DS4, error {ctypes.get_last_error()}")
+    return h
+
+
+def enable_full_mode(h):
+    """Leer el feature 0x02 (calibración) hace que el DS4 pase a reportes completos 0x11, como con la PS4."""
+    from probe_ds4 import hid
+    feat = ctypes.create_string_buffer(64)
+    feat[0] = 0x02
+    hid.HidD_GetFeature(h, feat, len(feat))
+
+
+def read_status(h, tries=200):
+    """Byte de estado (batería, cable, audífonos, micrófono) del primer reporte con estado; None si no llega.
+    Con el micrófono armado el estado viene en 0x13-0x15, no en 0x11."""
+    from ds4_mic import status_byte
+    buf = ctypes.create_string_buffer(547)
+    n = wintypes.DWORD()
+    for _ in range(tries):
+        if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
+            return None
+        st = status_byte(buf.raw[:n.value])
+        if st is not None:
+            return st
+    return None
+
+
+def watch_activity(path, activity, stop):
+    """Marca actividad cuando se tocan botones, gatillos o sticks (no el giroscopio: el control quieto
+    sobre la mesa también lo mueve un poco)."""
+    from ds4_mic import IN_SIZES
+    h = open_ds4(path)
+    buf = ctypes.create_string_buffer(547)
+    n = wintypes.DWORD()
+    prev = None
+    try:
+        while not stop.is_set():
+            if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
+                break
+            raw = buf.raw
+            if raw[0] not in IN_SIZES or not raw[1] & 0x80:
+                continue
+            # Bytes 3-6 sticks, 7-8 botones (+ cruceta), 9 bits 0-1 PS/panel, 10-11 gatillos.
+            sticks = raw[3:7]
+            buttons = (raw[7], raw[8], raw[9] & 0x03)
+            triggers = raw[10:12]
+            moved = any(abs(s - 128) > 40 for s in sticks) or any(t > 30 for t in triggers)
+            if moved or (prev is not None and buttons != prev):
+                activity[0] = time.monotonic()
+            prev = buttons
+    finally:
+        k32.CloseHandle(h)
+
+
+class MicLink:
+    """Arma el micrófono mientras la ventana de configuración lo pida y le manda las tramas por UDP."""
+
+    def __init__(self, path, activity=None):
+        import socket
+        self.path = path
+        self.activity = activity
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.port = None
+        self.stop = None
+        self.dec = None
+
+    def _on_pcm(self, x):
+        import numpy as np
+        if self.activity is not None and len(x) and np.abs(x).max() > MIC_SPEECH_THRESHOLD:
+            self.activity[0] = time.monotonic()
+
+    def _on_frame(self, fr):
+        self._send(b"F" + fr)
+        if self.dec:
+            self.dec.feed(fr)
+
+    def _send(self, data):
+        port = self.port
+        if port:
+            try:
+                self.sock.sendto(data, ("127.0.0.1", port))
+            except OSError:
+                pass
+
+    def start(self, port):
+        from ds4_mic import MicDecoder, read_mic
+        self.port = port
+        self.stop = threading.Event()
+        if self.activity is not None:
+            self.dec = MicDecoder(self._on_pcm)     # solo para saber si se habla (apagado automático)
+        threading.Thread(target=read_mic, daemon=True, args=(
+            self.path, self.stop, self._on_frame, lambda st: self._send(b"S" + bytes([st])))).start()
+
+    def end(self):
+        if self.stop:
+            self.stop.set()
+        if self.dec:
+            self.dec.close()
+        self.stop = self.port = self.dec = None
+
+    @property
+    def on(self):
+        return self.stop is not None
+
+
+def watch_jack(path, initial, changed, stop):
+    """Hilo con su propio handle (un handle síncrono no permite leer y escribir a la vez)."""
+    h = open_ds4(path)
+    try:
+        while not stop.is_set():
+            status = read_status(h, tries=50)
+            if status is None:
+                break
+            if bool(status & HEADPHONES_BIT) != initial:
+                changed.set()
+                break
+            time.sleep(0.25)
+    finally:
+        k32.CloseHandle(h)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--file")
+    src.add_argument("--loopback", action="store_true")
+    src.add_argument("--demo", action="store_true")
+    src.add_argument("--cable", nargs="?", const="CABLE Output", metavar="ENTRADA",
+                     help="capturar de un cable de audio virtual (por defecto 'CABLE Output' de VB-Cable)")
+    ap.add_argument("--headset", action="store_true")
+    ap.add_argument("--auto", action="store_true",
+                    help="elegir solo: parlante (mono, bitpool 12) o audífonos (dual, bitpool 25, 0x14) según el jack")
+    ap.add_argument("--vol", type=int, default=0x40, help="volumen del parlante (0-79)")
+    ap.add_argument("--hp-vol", type=int, default=0x43, help="volumen de los audífonos (0-79)")
+    ap.add_argument("--gain", type=float, default=0.7, help="ganancia antes de codificar (menos = menos saturación)")
+    ap.add_argument("--seconds", type=float, default=0, help="0 = hasta que termine o Ctrl+C")
+    ap.add_argument("--buffer", type=float, default=48, help="colchón en ms para --loopback (más = menos cortes, más retraso)")
+    ap.add_argument("--poll", type=int, default=15, choices=range(0, 16), metavar="0-15",
+                    help="ms entre reportes de entrada del control (8 = ~145/s; menos tráfico = menos cortes)")
+    ap.add_argument("--lead-ms", type=float, default=48,
+                    help="audio enviado por adelantado al inicio, en ms (reserva en el búfer del control)")
+    ap.add_argument("--rgb", default=None, help="color de la barra de luz (hex); por defecto violeta tenue = audífonos, verde tenue = parlante")
+    ap.add_argument("--speed-ppm", type=float, default=0,
+                    help="ajuste del ritmo de envío en ppm (positivo = más lento) para igualar el reloj del DS4")
+    ap.add_argument("--counter-step", type=int, default=None,
+                    help="cuánto sube el contador por reporte (por defecto = tramas por reporte)")
+    ap.add_argument("--ps4", action="store_true",
+                    help="imitar a la PS4: intercalar un reporte 0x15 (control + audio) cada tres")
+    ap.add_argument("--bitpool", type=int, default=12, help="calidad SBC (25 = como la PS4; 12 = sin cortes medidos en 0x12; 18 = más calidad)")
+    ap.add_argument("--dual", dest="mono", action="store_false",
+                    help="enviar SBC de canal dual como la PS4 (por defecto mono: mitad de datos, menos cortes)")
+    ap.add_argument("--frames", type=int, default=0, help="tramas SBC por reporte (0 = todas las que quepan)")
+    ap.add_argument("--ctrl25", type=lambda v: int(v, 0), default=None,
+                    help="valor del byte 25 del reporte de control (experimental, p. ej. 0x05)")
+    ap.add_argument("--report", choices=["12", "13", "14", "17"], default="12", help="0x14: paquetes chicos cada 8 ms; 0x17: grandes cada 16 ms")
+    args = ap.parse_args()
+    if args.cable:
+        args.loopback = True     # misma tubería en vivo, pero leyendo del cable virtual
+
+    paths = find_ds4_path()
+    if not paths:
+        sys.exit("No encontré el DS4.")
+    import ds4_config
+    # Señal para la ventana: mientras exista, el micrófono se pide por aquí y no abriendo el control aparte.
+    stream_mutex = k32.CreateMutexW(None, False, ds4_config.STREAM_MUTEX)  # noqa: F841 - vive hasta salir
+    h = open_ds4(paths[0])
+    enable_full_mode(h)
+    headphones = False
+    watch_jack_changes = False
+    if args.auto:
+        # Todo sale de la configuración que guarda la ventana (ds4_settings.py).
+        cfg = ds4_config.load()
+        if cfg["modo"] == "auto":
+            status = read_status(h)
+            headphones = bool(status is not None and status & HEADPHONES_BIT)
+            watch_jack_changes = True
+        else:
+            headphones = cfg["modo"] == "audifonos"
+        presets = ds4_config.HEADPHONE_PRESETS if headphones else ds4_config.SPEAKER_PRESETS
+        preset = presets.get(cfg["perfil_audifonos" if headphones else "perfil_parlante"]) or next(iter(presets.values()))
+        args.headset = headphones
+        args.mono, args.bitpool, args.report = preset["mono"], preset["bitpool"], preset["report"]
+        args.vol, args.hp_vol = int(cfg["volumen_parlante"]), int(cfg["volumen_audifonos"])
+        args.gain = float(cfg["ganancia"])
+        if args.loopback and cfg["entrada"]:
+            args.cable = cfg["entrada"]
+        args.rgb = bytes(ds4_config.light_rgb(cfg["color_audifonos" if headphones else "color_parlante"],
+                                              cfg["brillo"])).hex()
+        print(f"Modo {cfg['modo']}: {'audífonos' if headphones else 'parlante'} ({preset['nombre']})")
+        live_cfg, live_mtime = cfg, ds4_config.mtime()
+    if args.rgb is None:
+        # Luz tenue que indica la salida: violeta = audífonos, verde = parlante.
+        args.rgb = "300040" if args.headset else "003000"
+
+    global FRAMES_PER_REPORT, PERIOD
+    report_id = int(args.report, 16)
+    _, report_size = REPORTS[report_id]
+    silence = build_frame(0, bitpool=args.bitpool, channels=1 if args.mono else 2)
+    # 6 bytes de cabecera + tramas + 4 de CRC.
+    FRAMES_PER_REPORT = args.frames or (report_size - 10) // len(silence)
+    needed = 6 + FRAMES_PER_REPORT * len(silence) + 4
+    if FRAMES_PER_REPORT < 1 or needed > report_size:
+        sys.exit(f"Con bitpool {args.bitpool} no caben {FRAMES_PER_REPORT} tramas en el reporte 0x{report_id:02X} "
+                 f"({needed} > {report_size} bytes).")
+    PERIOD = FRAMES_PER_REPORT * FRAME_SAMPLES / RATE * (1 + args.speed_ppm / 1e6)
+    lead_reports = round(args.lead_ms / 1000 / PERIOD)
+    print(f"Formato: {'mono' if args.mono else 'dual'}, bitpool {args.bitpool}, reporte 0x{report_id:02X} con "
+          f"{FRAMES_PER_REPORT} tramas cada {PERIOD * 1000:.0f} ms, reserva {lead_reports * PERIOD * 1000:.0f} ms")
+
+    def send(report):
+        written = wintypes.DWORD()
+        data = with_crc(report)
+        return k32.WriteFile(h, data, len(data), ctypes.byref(written), None)
+
+    ctrl = control_block(args.vol, tuple(bytes.fromhex(args.rgb)))   # color = audio activo
+    if args.ctrl25 is not None:
+        ctrl[25] = args.ctrl25         # byte de configuración de audio (0x85 en capturas de la PS4 con parlante)
+    ctrl[21] = ctrl[22] = max(0, min(79, args.hp_vol))   # volumen de audífonos izquierdo/derecho
+    ctrl[1] = 0xC0 | args.poll        # bits bajos: intervalo de reportes de entrada en ms (0 = máximo, ~665/s)
+    send(ctrl)
+
+    gain_ref = [args.gain]          # se puede cambiar en vivo desde la configuración
+    proc = start_encoder(args)
+    queue, lock, stop = collections.deque(), threading.Lock(), threading.Event()
+    threading.Thread(target=encoder_reader, args=(proc, queue, lock, stop, args.loopback, args.mono), daemon=True).start()
+    # Apagado automático: última vez que sonó algo, se habló o se tocó el control.
+    activity = [time.monotonic()]
+    idle = {"on": False, "min": 10}
+    if args.auto:
+        idle = {"on": bool(cfg["apagado_auto"]), "min": float(cfg["apagado_min"])}
+        threading.Thread(target=watch_activity, args=(paths[0], activity, stop), daemon=True).start()
+    if args.loopback:
+        threading.Thread(target=loopback_capture, args=(proc, stop, args.cable, gain_ref, activity),
+                         daemon=True).start()
+    powered_off = False
+
+    jack_changed = threading.Event()
+    if watch_jack_changes:
+        threading.Thread(target=watch_jack, args=(paths[0], headphones, jack_changed, stop), daemon=True).start()
+
+    route = 0x24 if args.headset else 0x02
+    counter = sent = underruns = dropped = 0
+    buffering = True
+    write_times, send_marks = [], []
+    next_cfg_check = 0.0
+    mic = MicLink(paths[0], activity)
+    next_mic_check = next_keepalive = 0.0
+    prebuffer = max(FRAMES_PER_REPORT, round(args.buffer / 1000 * RATE / FRAME_SAMPLES))
+    winmm.timeBeginPeriod(1)
+    t0 = time.perf_counter()
+    t_next = t0 - lead_reports * PERIOD   # los primeros reportes salen sin esperar (reserva)
+    print("Reproduciendo en el DS4... (Ctrl+C para detener)")
+    try:
+        while True:
+            if args.seconds and time.perf_counter() - t0 >= args.seconds:
+                break
+            if jack_changed.is_set():
+                print("Cambio en el jack de audífonos: reiniciando con el otro formato")
+                break
+            if args.auto and time.perf_counter() >= next_cfg_check:
+                next_cfg_check = time.perf_counter() + 0.2
+                m = ds4_config.mtime()
+                if m != live_mtime:
+                    live_mtime, new = m, ds4_config.load()
+                    if any(new[k] != live_cfg[k] for k in RESTART_KEYS):
+                        print("Cambió el formato en la configuración: reiniciando")
+                        jack_changed.set()
+                        break
+                    # Cambios en vivo: volumen, luz y ganancia, sin cortar el audio.
+                    ctrl[8:11] = bytes(ds4_config.light_rgb(
+                        new["color_audifonos" if headphones else "color_parlante"], new["brillo"]))
+                    ctrl[21] = ctrl[22] = max(0, min(79, int(new["volumen_audifonos"])))
+                    ctrl[24] = max(0, min(79, int(new["volumen_parlante"])))
+                    send(ctrl)
+                    gain_ref[0] = float(new["ganancia"])
+                    if mic.on:
+                        ctrl[23] = ds4_config.mic_gain_byte(new["ganancia_mic"])
+                        send(ctrl)
+                    if (bool(new["apagado_auto"]), float(new["apagado_min"])) != (idle["on"], idle["min"]):
+                        activity[0] = time.monotonic()      # el plazo cuenta desde el cambio
+                    idle = {"on": bool(new["apagado_auto"]), "min": float(new["apagado_min"])}
+                    live_cfg = new
+            if idle["on"] and time.monotonic() - activity[0] > idle["min"] * 60:
+                print(f"Sin uso durante {idle['min']:g} min: apagando el control")
+                from ds4_power import power_off
+                if power_off(paths[0]):
+                    powered_off = True
+                    break
+                print("No se pudo apagar el control; se vuelve a intentar en un minuto")
+                activity[0] = time.monotonic() - idle["min"] * 60 + 60
+            now = time.perf_counter()
+            if now >= next_mic_check:
+                next_mic_check = now + 0.2
+                port = ds4_config.mic_request_port()
+                if port and not mic.on:
+                    print(f"Micrófono armado (prueba de la ventana, puerto {port})")
+                    ctrl[2] = 0xA1
+                    ctrl[23] = ds4_config.mic_gain_byte(ds4_config.load()["ganancia_mic"])
+                    send(ctrl)
+                    mic.start(port)
+                    next_keepalive = now + 0.5
+                elif mic.on and port != mic.port:
+                    if port:
+                        mic.port = port
+                    else:
+                        print("Micrófono desarmado")
+                        mic.end()
+                        ctrl[2], ctrl[23] = 0xA0, 0x00
+                        send(ctrl)
+            if mic.on and now >= next_keepalive:
+                next_keepalive = now + 0.5      # sin esto el control deja de mandar el micrófono
+                send(ctrl)
+            if args.loopback:
+                # Colchón adaptativo: no empezar a vaciar la cola hasta tener `prebuffer` tramas,
+                # y si se queda corta, dar unos ms de gracia antes de rellenar con silencio.
+                if buffering and len(queue) >= prebuffer:
+                    buffering = False
+                if not buffering and len(queue) < FRAMES_PER_REPORT:
+                    grace_end = time.perf_counter() + PERIOD / 2
+                    while len(queue) < FRAMES_PER_REPORT and time.perf_counter() < grace_end:
+                        time.sleep(0.001)
+                    if len(queue) < FRAMES_PER_REPORT:
+                        underruns += 1
+                        buffering = True
+            with lock:
+                while args.loopback and len(queue) > MAX_QUEUE:
+                    queue.popleft()
+                    dropped += 1
+                take = 0 if (args.loopback and buffering) else min(FRAMES_PER_REPORT, len(queue))
+                frames = [queue.popleft() for _ in range(take)]
+                finished = stop.is_set() and not queue
+            if finished and not frames:
+                break
+            if len(frames) < FRAMES_PER_REPORT:
+                if not args.loopback:
+                    underruns += 1
+                frames += [silence] * (FRAMES_PER_REPORT - len(frames))
+            rep = bytearray(report_size)
+            rep[0:3] = bytes([report_id, 0x40 | args.poll, ctrl[2]])   # 0xA1 = micrófono armado
+            rep[3:5] = (counter & 0xFFFF).to_bytes(2, "little")
+            rep[5] = route
+            audio = b"".join(frames)
+            rep[6:6 + len(audio)] = audio
+            if args.ps4 and report_id == 0x14 and sent % 3 == 2:
+                # Como la PS4: cada tercer reporte es 0x15 = bloque de control + contador + destino + audio.
+                rep = bytearray(334)
+                rep[0:78] = ctrl
+                rep[0] = 0x15
+                rep[78:80] = (counter & 0xFFFF).to_bytes(2, "little")
+                rep[80] = route
+                rep[81:81 + len(audio)] = audio
+            t_w = time.perf_counter()
+            ok = send(rep)
+            t_done = time.perf_counter()
+            write_times.append(t_done - t_w)
+            send_marks.append(t_w)
+            if not ok:
+                print("Error al escribir al DS4:", ctypes.get_last_error())
+                break
+            counter += args.counter_step if args.counter_step is not None else FRAMES_PER_REPORT
+            sent += 1
+            t_next += PERIOD
+            delay = t_next - time.perf_counter()
+            if delay > 0:
+                time.sleep(delay)
+            elif delay < -0.2:
+                t_next = time.perf_counter()   # nos atrasamos mucho: re-sincronizar
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        if mic.on:
+            mic.end()
+            ctrl[2], ctrl[23] = 0xA0, 0x00
+            send(ctrl)
+        winmm.timeEndPeriod(1)
+        proc.kill()
+        k32.CloseHandle(h)
+    if len(send_marks) > 2:
+        gaps = [b - a for a, b in zip(send_marks, send_marks[1:])]
+        late = [g for g in gaps if g > PERIOD * 1.5]
+        span = send_marks[-1] - send_marks[0]
+        audio = (len(send_marks) - 1) * PERIOD
+        print(f"WriteFile: promedio {sum(write_times) / len(write_times) * 1000:.1f} ms, máximo {max(write_times) * 1000:.1f} ms")
+        print(f"Intervalo entre envíos: máximo {max(gaps) * 1000:.1f} ms; {len(late)} envíos atrasados (>{PERIOD * 1500:.0f} ms)")
+        print(f"Ritmo: {audio:.3f} s de audio enviados en {span:.3f} s reales ({(audio / span - 1) * 100:+.2f} %)")
+    print(f"Fin: {sent} reportes ({sent * PERIOD:.1f} s), huecos rellenados={underruns}, tramas descartadas={dropped}")
+    if powered_off:
+        sys.exit(EXIT_POWERED_OFF)
+    if jack_changed.is_set():
+        sys.exit(EXIT_JACK_CHANGED)
+
+
+if __name__ == "__main__":
+    main()
+

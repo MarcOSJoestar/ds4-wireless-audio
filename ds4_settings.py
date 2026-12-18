@@ -1,0 +1,624 @@
+﻿"""Ventana de configuración de DS4 Wireless Audio (se abre desde el ícono de la bandeja).
+
+Guarda en %LOCALAPPDATA%\\DS4Audio\\config.json; la bandeja detecta el cambio y reinicia el envío.
+"""
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+from tkinter import colorchooser, messagebox, ttk
+
+import ds4_config as conf
+from ds4_mic import MIC_RATE
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STARTUP_LNK = os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup",
+                           "DS4 Wireless Audio.lnk")
+CREATE_NO_WINDOW = 0x08000000
+
+
+def pythonw_exe():
+    exe = sys.executable
+    if exe.lower().endswith("python.exe"):
+        cand = exe[:-len("python.exe")] + "pythonw.exe"
+        if os.path.exists(cand):
+            return cand
+    return exe
+
+
+def set_startup(enabled):
+    if enabled:
+        ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{STARTUP_LNK}');"
+              f"$s.TargetPath='{pythonw_exe()}';$s.Arguments='\"{os.path.join(HERE, 'ds4_tray.py')}\"';"
+              f"$s.WorkingDirectory='{HERE}';$s.Description='Audio del DS4 por Bluetooth';$s.Save()")
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=CREATE_NO_WINDOW, check=False)
+    elif os.path.exists(STARTUP_LNK):
+        os.remove(STARTUP_LNK)
+
+
+def audio_inputs():
+    try:
+        import soundcard as sc
+        return [m.name for m in sc.all_microphones()]
+    except Exception:  # noqa: BLE001 - la lista es opcional
+        return []
+
+
+def controller_status():
+    try:
+        from probe_ds4 import find_ds4_path
+        return "DS4 conectado por Bluetooth" if find_ds4_path() else "DS4 no conectado"
+    except Exception:  # noqa: BLE001
+        return "Estado del DS4 desconocido"
+
+
+REC_MAX_S = 60
+METER_W = 220
+METER_MIN_DB = -60
+
+
+class MicTest:
+    """Prueba de micrófono: nivel en vivo, grabar hasta 1 minuto y reproducir.
+
+    Si el envío de audio está corriendo, se le pide el micrófono (archivo de pedido + UDP) para no
+    pelear por el control; si no, la ventana arma el micrófono por su cuenta."""
+
+    def __init__(self, root, get_gain_percent):
+        self.root = root
+        self.get_gain = get_gain_percent
+        self.active = False
+        self.mode = None            # "app" o "directo"
+        self.dec = self.mic = self.sock = None
+        self.status = None          # byte de estado del control
+        self.last_audio = 0.0
+        self.peak = 0.0             # pico desde el último refresco (lo escribe el hilo del decodificador)
+        self.recording = False
+        self.rec, self.rec_len = [], 0
+        self.take = None            # última grabación (numpy float32)
+        self.playing = None         # threading.Event para detener la reproducción
+        self.play_pos = 0
+        self.error = None
+
+    # Captura
+    def on_pcm(self, x):
+        import numpy as np
+        if len(x):
+            self.peak = max(self.peak, float(np.abs(x).max()))
+            self.last_audio = time.monotonic()
+        if self.recording:
+            room = REC_MAX_S * MIC_RATE - self.rec_len
+            if room > 0:
+                self.rec.append(x[:room])
+                self.rec_len += min(len(x), room)
+
+    def on_status(self, st):
+        self.status = st
+
+    def start(self):
+        if self.active:
+            return True
+        from ds4_mic import MicDecoder
+        self.error = None
+        self.status = None
+        self.last_audio = 0.0
+        try:
+            self.dec = MicDecoder(self.on_pcm)
+        except (OSError, SystemExit) as exc:
+            self.error = f"No se pudo iniciar el decodificador: {exc}"
+            return False
+        if conf.stream_running():
+            self._start_app()
+        elif not self._start_direct():
+            self.dec.close()
+            self.dec = None
+            return False
+        self.active = True
+        self._heartbeat()
+        return True
+
+    def _start_app(self):
+        import socket
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(0.5)
+        conf.write_mic_request(self.sock.getsockname()[1])
+        self.mode = "app"
+        threading.Thread(target=self._recv, args=(self.sock,), daemon=True).start()
+
+    def _start_direct(self):
+        from ds4_mic import Ds4Mic
+        from probe_ds4 import find_ds4_path
+        paths = find_ds4_path()
+        if not paths:
+            self.error = "El DS4 no está conectado por Bluetooth."
+            return False
+        try:
+            self.mic = Ds4Mic(paths[0], self.dec.feed, self.on_status, gain=conf.mic_gain_byte(self.get_gain()))
+            self.mic.start()
+        except SystemExit as exc:
+            self.error = str(exc)
+            return False
+        self.mode = "directo"
+        return True
+
+    def _recv(self, sock):
+        while True:
+            try:
+                data, _ = sock.recvfrom(2048)
+            except socket_timeout():
+                continue
+            except OSError:
+                break
+            dec = self.dec
+            if data[:1] == b"F" and dec:
+                dec.feed(data[1:])
+            elif data[:1] == b"S" and len(data) > 1:
+                self.status = data[1]
+
+    def _heartbeat(self):
+        if not self.active:
+            return
+        if self.mode == "app":
+            if conf.stream_running():
+                conf.write_mic_request(self.sock.getsockname()[1])
+            else:                       # se cerró el envío: seguir por cuenta propia
+                self._stop_source()
+                self._start_direct()
+        elif self.mode == "directo" and conf.stream_running():
+            self._stop_source()         # empezó el envío: pedirle el micrófono a él
+            self._start_app()
+        self.root.after(1000, self._heartbeat)
+
+    def set_gain(self, percent):
+        if self.mic:
+            self.mic.set_gain(conf.mic_gain_byte(percent))
+
+    def _stop_source(self):
+        if self.mode == "app":
+            conf.clear_mic_request()
+            if self.sock:
+                self.sock.close()
+                self.sock = None
+        elif self.mic:
+            self.mic.close()
+            self.mic = None
+        self.mode = None
+
+    def stop(self):
+        self.recording = False
+        if not self.active:
+            return
+        self.active = False
+        self._stop_source()
+        if self.dec:
+            self.dec.close()
+            self.dec = None
+
+    def state_text(self):
+        if self.error:
+            return self.error, "#b00"
+        if not self.active:
+            return "Apagado. Pulsa «Probar micrófono» o «Grabar».", "#555"
+        if self.status is not None and not self.status & 0x40:
+            return "No hay micrófono: enchufa al control unos audífonos con micrófono.", "#b00"
+        if time.monotonic() - self.last_audio > 1.5:
+            return "Esperando el audio del control…", "#555"
+        via = "a través de la app" if self.mode == "app" else "directo del control"
+        return f"Escuchando el micrófono ({via}). Habla para ver la barra.", "#2a7"
+
+    # Grabación
+    def start_recording(self):
+        self.stop_playback()
+        if not self.start():
+            return False
+        self.rec, self.rec_len = [], 0
+        self.recording = True
+        return True
+
+    def stop_recording(self):
+        import numpy as np
+        self.recording = False
+        if self.rec:
+            self.take = np.concatenate(self.rec)
+        self.rec, self.rec_len = [], 0
+
+    # Reproducción
+    def play(self, on_done):
+        if self.take is None or not len(self.take):
+            return
+        self.stop_playback()
+        stop = threading.Event()
+        self.playing, self.play_pos = stop, 0
+        take = self.take
+
+        def run():
+            try:
+                import soundcard as sc
+                with sc.default_speaker().player(samplerate=MIC_RATE, channels=1, blocksize=1024) as p:
+                    step = MIC_RATE // 10
+                    for i in range(0, len(take), step):
+                        if stop.is_set():
+                            break
+                        p.play(take[i:i + step])
+                        self.play_pos = min(len(take), i + step)
+            except Exception as exc:  # noqa: BLE001 - se muestra en la ventana
+                self.error = f"No se pudo reproducir: {exc}"
+            finally:
+                if self.playing is stop:
+                    self.playing = None
+                self.root.after(0, on_done)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def stop_playback(self):
+        if self.playing:
+            self.playing.set()
+            self.playing = None
+
+
+def socket_timeout():
+    import socket
+    return socket.timeout
+
+
+class SettingsWindow:
+    def __init__(self, root):
+        self.root = root
+        self.cfg = conf.load()
+        root.title("DS4 Wireless Audio: configuración")
+        style = ttk.Style(root)
+        if "vista" in style.theme_names():
+            style.theme_use("vista")
+
+        # Pestañas arriba; estado y botones siempre visibles abajo.
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(0, weight=1)
+        main = ttk.Frame(root, padding=12)
+        main.grid(sticky="nsew")
+        main.columnconfigure(0, weight=1)
+        main.rowconfigure(1, weight=1)
+        ttk.Label(main, text=controller_status(), foreground="#555").grid(row=0, column=0, columnspan=3, sticky="w")
+        tabs = ttk.Notebook(main)
+        tabs.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
+        tab_audio = ttk.Frame(tabs, padding=(8, 6))
+        tab_mic = ttk.Frame(tabs, padding=(8, 6))
+        tab_gen = ttk.Frame(tabs, padding=(8, 6))
+        tabs.add(tab_audio, text="  Audio  ")
+        tabs.add(tab_mic, text="  Micrófono  ")
+        tabs.add(tab_gen, text="  General  ")
+        for t in (tab_audio, tab_mic, tab_gen):
+            t.columnconfigure(0, weight=1)
+
+        # Salida
+        out = ttk.LabelFrame(tab_audio, text="Salida de audio", padding=(10, 6))
+        out.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        self.mode = self.combo(out, 0, "Usar:", conf.MODES, self.cfg["modo"])
+
+        # Parlante
+        spk = ttk.LabelFrame(tab_audio, text="Parlante del control", padding=(10, 6))
+        spk.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        self.spk_preset = self.combo(spk, 0, "Calidad:",
+                                     {k: v["nombre"] for k, v in conf.SPEAKER_PRESETS.items()},
+                                     self.cfg["perfil_parlante"])
+        self.spk_vol = self.scale(spk, 1, "Volumen:", 0, 79, self.cfg["volumen_parlante"])
+        self.spk_color = self.color(spk, 2, "Color de la luz:", self.cfg["color_parlante"])
+
+        # Audífonos
+        hp = ttk.LabelFrame(tab_audio, text="Audífonos (jack del control)", padding=(10, 6))
+        hp.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
+        self.hp_preset = self.combo(hp, 0, "Calidad:",
+                                    {k: v["nombre"] for k, v in conf.HEADPHONE_PRESETS.items()},
+                                    self.cfg["perfil_audifonos"])
+        self.hp_vol = self.scale(hp, 1, "Volumen:", 0, 79, self.cfg["volumen_audifonos"])
+        self.hp_color = self.color(hp, 2, "Color de la luz:", self.cfg["color_audifonos"])
+
+        # General
+        gen = ttk.LabelFrame(tab_gen, text="General", padding=(10, 6))
+        gen.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        self.gain = self.scale(gen, 0, "Ganancia (menos = menos saturación):", 30, 100,
+                               round(self.cfg["ganancia"] * 100), suffix=" %")
+        self.bright = self.scale(gen, 1, "Brillo de la luz (0 = apagada):", 0, 100, self.cfg["brillo"], suffix=" %")
+        inputs = audio_inputs()
+        current = next((n for n in inputs if self.cfg["entrada"].lower() in n.lower()), self.cfg["entrada"])
+        ttk.Label(gen, text="Capturar audio de:").grid(row=2, column=0, sticky="w", pady=3)
+        self.input = tk.StringVar(value=current)
+        ttk.Combobox(gen, textvariable=self.input, values=inputs, width=42, state="readonly" if inputs else "normal"
+                     ).grid(row=2, column=1, columnspan=2, sticky="w", pady=3)
+        self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
+        ttk.Checkbutton(gen, text="Iniciar con Windows", variable=self.startup).grid(row=3, column=0, columnspan=3,
+                                                                                    sticky="w", pady=(6, 0))
+
+        # Apagado automático
+        pw = ttk.LabelFrame(tab_gen, text="Apagado del control", padding=(10, 6))
+        pw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        row = ttk.Frame(pw)
+        row.grid(row=0, column=0, columnspan=3, sticky="w")
+        self.idle_on = tk.BooleanVar(value=bool(self.cfg["apagado_auto"]))
+        ttk.Checkbutton(row, text="Apagar el control si no se usa durante", variable=self.idle_on).pack(side="left")
+        self.idle_min = tk.StringVar(value=str(self.cfg["apagado_min"]))
+        self.idle_box = ttk.Combobox(row, textvariable=self.idle_min, width=4, state="readonly",
+                                     values=[str(m) for m in conf.IDLE_MINUTES])
+        self.idle_box.pack(side="left", padx=4)
+        ttk.Label(row, text="minutos").pack(side="left")
+        ttk.Label(pw, text="«Sin uso» = no suena nada, no se habla por el micrófono y no se tocan botones ni sticks.\n"
+                           "Para volver a encenderlo, pulsa el botón PS.", foreground="#777").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(4, 6))
+        ttk.Button(pw, text="Apagar el control ahora", command=self.power_off_now).grid(row=2, column=0, sticky="w")
+        self.idle_on.trace_add("write", lambda *_: self.idle_box.config(
+            state="readonly" if self.idle_on.get() else "disabled"))
+        self.idle_box.config(state="readonly" if self.idle_on.get() else "disabled")
+
+        # Micrófono
+        mic = ttk.LabelFrame(tab_mic, text="Micrófono de los audífonos", padding=(10, 6))
+        mic.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        self.mic_gain = self.scale(mic, 0, "Ganancia del micrófono:", 0, 100, self.cfg["ganancia_mic"], suffix=" %")
+        ttk.Label(mic, text="Nivel:").grid(row=1, column=0, sticky="w", pady=3)
+        self.meter = tk.Canvas(mic, width=METER_W, height=18, bg="#e8e8e8", highlightthickness=1,
+                               highlightbackground="#bbb")
+        self.meter.grid(row=1, column=1, sticky="w", pady=3)
+        self.meter_db = ttk.Label(mic, width=8)
+        self.meter_db.grid(row=1, column=2, sticky="w")
+        for db in (-40, -20, -10, -3):              # marcas de referencia
+            x = self.db_to_x(db)
+            self.meter.create_line(x, 13, x, 19, fill="#999")
+        self.meter_bar = self.meter.create_rectangle(0, 0, 0, 20, width=0, fill="#3a3")
+        self.meter_peak = self.meter.create_line(0, 0, 0, 20, fill="#333", width=2)
+        mb = ttk.Frame(mic)
+        mb.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.btn_listen = ttk.Button(mb, text="Probar micrófono", width=17, command=self.toggle_listen)
+        self.btn_listen.pack(side="left", padx=(0, 4))
+        self.btn_rec = ttk.Button(mb, text="● Grabar", width=11, command=self.toggle_rec)
+        self.btn_rec.pack(side="left", padx=4)
+        self.btn_play = ttk.Button(mb, text="▶ Reproducir", width=13, command=self.toggle_play, state="disabled")
+        self.btn_play.pack(side="left", padx=4)
+        self.rec_time = ttk.Label(mb, text=f"0:00 / {REC_MAX_S // 60}:00", width=12)
+        self.rec_time.pack(side="left", padx=(8, 0))
+        self.mic_note = ttk.Label(mic, text="", wraplength=380)
+        self.mic_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Label(mic, text="La grabación (máx. 1 minuto) se escucha por la salida de Windows: con la app\n"
+                            "abierta, eso es el control.", foreground="#777").grid(
+            row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
+        self.meter_level = self.meter_hold = 0.0
+        self.meter_hold_t = 0.0
+        self.mic_gain.trace_add("write", lambda *_: self.mictest.set_gain(int(self.mic_gain.get())))
+
+        # Botones
+        self.note = ttk.Label(main, text="Los cambios se aplican al instante.", foreground="#555")
+        self.note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        btns = ttk.Frame(main)
+        btns.grid(row=3, column=0, columnspan=3, sticky="e", pady=(6, 0))
+        ttk.Button(btns, text="Valores recomendados", command=self.reset).pack(side="left", padx=4)
+        ttk.Button(btns, text="Deshacer cambios", command=self.undo).pack(side="left", padx=4)
+        ttk.Button(btns, text="Cerrar", command=self.close).pack(side="left", padx=4)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        self.tick()
+        # Se puede agrandar, pero no achicar más de lo necesario para que se vea todo.
+        root.update_idletasks()
+        root.minsize(root.winfo_reqwidth(), root.winfo_reqheight())
+
+        # Aplicar en vivo: cualquier cambio se guarda (con una pausa corta mientras se arrastra un control).
+        self.original = dict(self.cfg)
+        self._pending = None
+        for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
+                    self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min):
+            var.trace_add("write", lambda *_: self.schedule_apply())
+        self.startup.trace_add("write", lambda *_: self.apply_startup())
+
+    # Controles
+    def combo(self, parent, row, label, options, value):
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        var = tk.StringVar(value=options.get(value, next(iter(options.values()))))
+        cb = ttk.Combobox(parent, textvariable=var, values=list(options.values()), state="readonly", width=42)
+        cb.grid(row=row, column=1, columnspan=2, sticky="w", pady=3)
+        var.options = options
+        return var
+
+    def scale(self, parent, row, label, lo, hi, value, suffix=""):
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        var = tk.IntVar(value=int(value))
+        txt = ttk.Label(parent, width=6)
+        ttk.Scale(parent, from_=lo, to=hi, orient="horizontal", length=220, variable=var,
+                  command=lambda v: var.set(round(float(v)))).grid(row=row, column=1, sticky="w", pady=3)
+        var.trace_add("write", lambda *_: txt.config(text=f"{var.get()}{suffix}"))
+        txt.config(text=f"{var.get()}{suffix}")
+        txt.grid(row=row, column=2, sticky="w")
+        return var
+
+    def color(self, parent, row, label, value):
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        var = tk.StringVar(value=value)
+        swatch = tk.Label(parent, width=4, bg="#" + value, relief="groove")
+        swatch.grid(row=row, column=1, sticky="w", pady=3)
+
+        def pick():
+            rgb, hexcode = colorchooser.askcolor(color="#" + var.get(), parent=self.root, title=label)
+            if hexcode:
+                var.set(hexcode.lstrip("#").upper())
+                swatch.config(bg=hexcode)
+
+        ttk.Button(parent, text="Elegir…", command=pick).grid(row=row, column=1, sticky="w", padx=(44, 0))
+        var.swatch = swatch
+        return var
+
+    @staticmethod
+    def key_of(var):
+        return next((k for k, v in var.options.items() if v == var.get()), next(iter(var.options)))
+
+    # Acciones
+    def reset(self):
+        self.load_values(dict(conf.DEFAULTS, entrada=self.input.get() or conf.DEFAULTS["entrada"]))
+    def collect(self):
+        return {
+            "modo": self.key_of(self.mode),
+            "perfil_parlante": self.key_of(self.spk_preset),
+            "perfil_audifonos": self.key_of(self.hp_preset),
+            "volumen_parlante": int(self.spk_vol.get()),
+            "volumen_audifonos": int(self.hp_vol.get()),
+            "ganancia": round(self.gain.get() / 100, 2),
+            "color_parlante": self.spk_color.get(),
+            "color_audifonos": self.hp_color.get(),
+            "brillo": int(self.bright.get()),
+            "entrada": self.input_value(),
+            "ganancia_mic": int(self.mic_gain.get()),
+            "apagado_auto": bool(self.idle_on.get()),
+            "apagado_min": int(self.idle_min.get() or conf.DEFAULTS["apagado_min"]),
+        }
+
+    def input_value(self):
+        """Conserva el texto guardado si sigue apuntando al mismo dispositivo (p. ej. 'CABLE Output')."""
+        chosen = self.input.get() or conf.DEFAULTS["entrada"]
+        saved = self.cfg["entrada"]
+        return saved if saved and saved.lower() in chosen.lower() else chosen
+
+    def schedule_apply(self):
+        if self._pending:
+            self.root.after_cancel(self._pending)
+        self._pending = self.root.after(150, self.apply)
+
+    def apply(self):
+        self._pending = None
+        try:
+            cfg = self.collect()
+        except (tk.TclError, ValueError):
+            return
+        if cfg == self.cfg:
+            return
+        restart = any(cfg[k] != self.cfg[k] for k in ("modo", "perfil_parlante", "perfil_audifonos", "entrada"))
+        try:
+            conf.save(cfg)
+        except OSError as exc:
+            self.note.config(text=f"No se pudo guardar: {exc}", foreground="#b00")
+            return
+        self.cfg = cfg
+        self.note.config(text="Aplicando el nuevo formato (el audio se corta un segundo)..." if restart
+                         else "Aplicado.", foreground="#555")
+
+    def apply_startup(self):
+        try:
+            set_startup(self.startup.get())
+        except OSError as exc:
+            messagebox.showerror("DS4 Wireless Audio", f"No se pudo cambiar el inicio con Windows:\n{exc}")
+
+    def load_values(self, d):
+        self.mode.set(conf.MODES.get(d["modo"], conf.MODES["auto"]))
+        self.spk_preset.set(conf.SPEAKER_PRESETS[d["perfil_parlante"]]["nombre"])
+        self.hp_preset.set(conf.HEADPHONE_PRESETS[d["perfil_audifonos"]]["nombre"])
+        self.spk_vol.set(d["volumen_parlante"])
+        self.hp_vol.set(d["volumen_audifonos"])
+        self.bright.set(d["brillo"])
+        self.gain.set(round(d["ganancia"] * 100))
+        for var, key in ((self.spk_color, "color_parlante"), (self.hp_color, "color_audifonos")):
+            var.set(d[key])
+            var.swatch.config(bg="#" + d[key])
+        self.input.set(d["entrada"])
+        self.mic_gain.set(d["ganancia_mic"])
+        self.idle_on.set(bool(d["apagado_auto"]))
+        self.idle_min.set(str(d["apagado_min"]))
+
+    def undo(self):
+        self.load_values(self.original)
+
+    # Prueba de micrófono
+    @staticmethod
+    def db_to_x(db):
+        return round((max(METER_MIN_DB, min(0, db)) - METER_MIN_DB) / -METER_MIN_DB * METER_W)
+
+    def toggle_listen(self):
+        m = self.mictest
+        if m.active:
+            if m.recording:
+                self.toggle_rec()
+            m.stop()
+        else:
+            m.start()
+        self.refresh_buttons()
+
+    def toggle_rec(self):
+        m = self.mictest
+        if m.recording:
+            m.stop_recording()
+        else:
+            m.start_recording()
+        self.refresh_buttons()
+
+    def toggle_play(self):
+        m = self.mictest
+        if m.playing:
+            m.stop_playback()
+        else:
+            if m.recording:
+                m.stop_recording()
+            m.play(self.refresh_buttons)
+        self.refresh_buttons()
+
+    def refresh_buttons(self):
+        m = self.mictest
+        self.btn_listen.config(text="Detener prueba" if m.active else "Probar micrófono")
+        self.btn_rec.config(text="■ Detener" if m.recording else "● Grabar")
+        has_take = m.take is not None and len(m.take) > 0
+        self.btn_play.config(text="■ Detener" if m.playing else "▶ Reproducir",
+                             state="normal" if has_take or m.playing else "disabled")
+
+    def tick(self):
+        """Refresca la barra (cada 40 ms): sube rápido, baja suave, con marca de pico de 1.5 s."""
+        m = self.mictest
+        peak, m.peak = m.peak, 0.0
+        now = time.monotonic()
+        level = peak if m.active else 0.0
+        self.meter_level = max(level, self.meter_level * 0.80)
+        if self.meter_level >= self.meter_hold or now - self.meter_hold_t > 1.5:
+            self.meter_hold, self.meter_hold_t = self.meter_level, now
+        db = 20 * math.log10(self.meter_level) if self.meter_level > 1e-5 else METER_MIN_DB
+        x = self.db_to_x(db)
+        color = "#d33" if db > -3 else "#e0a800" if db > -12 else "#3a3"
+        self.meter.coords(self.meter_bar, 0, 0, x, 20)
+        self.meter.itemconfig(self.meter_bar, fill=color)
+        hold_db = 20 * math.log10(self.meter_hold) if self.meter_hold > 1e-5 else METER_MIN_DB
+        hx = self.db_to_x(hold_db)
+        self.meter.coords(self.meter_peak, hx, 0, hx, 20)
+        self.meter_db.config(text=f"{db:.0f} dB" if m.active and db > METER_MIN_DB else "")
+
+        if m.recording:
+            secs = m.rec_len / MIC_RATE
+            if secs >= REC_MAX_S:
+                self.toggle_rec()
+            self.rec_time.config(text=f"● {int(secs) // 60}:{int(secs) % 60:02d} / {REC_MAX_S // 60}:00")
+        elif m.playing and m.take is not None:
+            a, b = m.play_pos / MIC_RATE, len(m.take) / MIC_RATE
+            self.rec_time.config(text=f"▶ {int(a) // 60}:{int(a) % 60:02d} / {int(b) // 60}:{int(b) % 60:02d}")
+        elif m.take is not None:
+            b = len(m.take) / MIC_RATE
+            self.rec_time.config(text=f"Grabado {int(b) // 60}:{int(b) % 60:02d}")
+        text, color = m.state_text()
+        self.mic_note.config(text=text, foreground=color)
+        self.root.after(40, self.tick)
+
+    def power_off_now(self):
+        if not messagebox.askyesno("DS4 Wireless Audio", "¿Apagar el control ahora?\n"
+                                   "Para volver a encenderlo, pulsa el botón PS.", parent=self.root):
+            return
+        self.mictest.stop()
+        self.refresh_buttons()
+        from ds4_power import power_off
+        if power_off():
+            self.note.config(text="Control apagado.", foreground="#555")
+        else:
+            self.note.config(text="No se pudo apagar el control (¿está conectado por Bluetooth?).", foreground="#b00")
+
+    def close(self):
+        self.mictest.stop_playback()
+        self.mictest.stop()
+        self.root.destroy()
+
+def main():
+    root = tk.Tk()
+    SettingsWindow(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

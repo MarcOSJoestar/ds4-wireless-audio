@@ -1,0 +1,11 @@
+# Grabaciones de prueba (incluyen la voz y el ambiente de la habitación) y audios generados
+*.wav
+grabaciones/
+
+# Datos crudos del control y registros
+mic_probe_dump.txt
+*.log
+
+# Python
+__pycache__/
+*.pyc

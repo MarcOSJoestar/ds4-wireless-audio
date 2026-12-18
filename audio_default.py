@@ -1,0 +1,86 @@
+﻿"""Cambiar la salida de audio predeterminada de Windows (la del ícono de volumen).
+
+Usa IPolicyConfig, la interfaz interna (no documentada pero estable desde Windows 7) que usa el panel
+de Sonido de Windows. Los identificadores de dispositivo salen de soundcard.
+"""
+import ctypes
+import uuid
+from ctypes import wintypes
+
+CLSID_POLICY_CONFIG = "{870AF99C-171D-4F9E-AF0D-E63DF40C2BC9}"
+IID_POLICY_CONFIG = "{F8679F50-850A-41CF-9C72-430F290290C8}"
+CLSCTX_ALL = 0x17
+ROLES = (0, 1, 2)            # consola, multimedia, comunicaciones (Discord, llamadas)
+SET_DEFAULT_ENDPOINT = 13    # 3 métodos de IUnknown + 10 de IPolicyConfig antes de SetDefaultEndpoint
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort),
+                ("Data4", ctypes.c_ubyte * 8)]
+
+    @classmethod
+    def parse(cls, text):
+        return cls.from_buffer_copy(uuid.UUID(text).bytes_le)
+
+
+def current_output():
+    """(id, nombre) de la salida predeterminada actual."""
+    import soundcard as sc
+    spk = sc.default_speaker()
+    return spk.id, spk.name
+
+
+def find_output(name_part):
+    """(id, nombre) de la primera salida cuyo nombre contenga `name_part`, o None."""
+    import soundcard as sc
+    for spk in sc.all_speakers():
+        if name_part.lower() in spk.name.lower():
+            return spk.id, spk.name
+    return None
+
+
+def set_default_output(device_id):
+    """Poner `device_id` como salida predeterminada para todos los usos. Devuelve True si funcionó."""
+    ole32 = ctypes.OleDLL("ole32")
+    try:
+        ole32.CoInitializeEx(None, 0x0)   # COINIT_MULTITHREADED, como soundcard
+    except OSError:
+        pass                              # COM ya iniciado en este hilo (en otro modo): sirve igual
+    ptr = ctypes.c_void_p()
+    try:
+        ole32.CoCreateInstance(ctypes.byref(_GUID.parse(CLSID_POLICY_CONFIG)), None, CLSCTX_ALL,
+                               ctypes.byref(_GUID.parse(IID_POLICY_CONFIG)), ctypes.byref(ptr))
+    except OSError:
+        return False
+    vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    set_default = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int)(
+        vtbl[SET_DEFAULT_ENDPOINT])
+    release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+    ok = True
+    try:
+        for role in ROLES:
+            try:
+                set_default(ptr, device_id, role)
+            except OSError:
+                ok = False
+    finally:
+        release(ptr)
+    return ok
+
+
+def find_cable_output():
+    """La entrada del cable de VB-Audio (aunque la renombres, conserva '(VB-Audio Virtual Cable)')."""
+    import soundcard as sc
+    for spk in sc.all_speakers():
+        name = spk.name.lower()
+        if "vb-audio virtual cable" in name and "16" not in name:
+            return spk.id, spk.name
+    return None
+
+
+def is_cable(name):
+    return "vb-audio" in name.lower()
+
+
+if __name__ == "__main__":
+    print("Salida actual:", current_output()[1])

@@ -1,0 +1,269 @@
+﻿"""DS4 Wireless Audio: programa en segundo plano con ícono en la bandeja.
+
+- Espera a que el DS4 se conecte por Bluetooth y lanza ds4_audio.py --cable (audio de "CABLE Input").
+- Si el control se apaga o se desconecta, el envío termina y vuelve a esperar.
+- Ícono gris = esperando el control; verde = enviando audio.
+Ejecutar con pythonw.exe (sin ventana). Registro en %LOCALAPPDATA%\\DS4Audio\\ds4_audio.log
+"""
+import ctypes
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import pystray
+from PIL import Image, ImageDraw
+
+import ds4_config
+from probe_ds4 import find_ds4_path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "DS4Audio")
+LOG = os.path.join(LOG_DIR, "ds4_audio.log")
+STREAM_LOG = os.path.join(LOG_DIR, "ds4_audio_envio.log")   # salida del proceso de envío (aparte: no pisa LOG)
+CREATE_NO_WINDOW = 0x08000000
+POLL_SECONDS = 2
+
+
+def python_console_exe():
+    """python.exe junto a pythonw.exe (el hijo necesita consola oculta para ffmpeg)."""
+    exe = sys.executable
+    if exe.lower().endswith("pythonw.exe"):
+        candidate = exe[:-len("pythonw.exe")] + "python.exe"
+        if os.path.exists(candidate):
+            return candidate
+    return exe
+
+
+def make_icon(color):
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((4, 16, 60, 48), radius=14, fill=color)       # silueta de control
+    d.ellipse((14, 26, 24, 36), fill=(255, 255, 255, 230))
+    d.ellipse((40, 26, 50, 36), fill=(255, 255, 255, 230))
+    return img
+
+
+ICON_WAIT = make_icon((120, 120, 120, 255))
+ICON_ON = make_icon((30, 170, 80, 255))
+
+
+def log(msg):
+    os.makedirs(LOG_DIR, exist_ok=True)
+    if os.path.exists(LOG) and os.path.getsize(LOG) > 1_000_000:
+        os.replace(LOG, LOG + ".1")
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+
+
+class Supervisor:
+    def __init__(self):
+        self.proc = None
+        self.stop = threading.Event()
+        self.icon = None
+        self.status = "Esperando el DS4..."
+        self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
+
+    def mark_powered_off(self, why):
+        self.off_until_gone = time.time() + 60
+        self.set_state(False, f"Control apagado ({why})")
+
+    def power_off(self, icon=None, item=None):
+        from ds4_power import power_off
+        log("Apagar el control pedido desde el menú")
+        self.stop_stream()
+        if power_off():
+            self.mark_powered_off("desde el menú")
+        else:
+            log("No se pudo apagar el control")
+            self.set_state(False, "No se pudo apagar el control")
+
+    def set_state(self, streaming, status):
+        self.status = status
+        if self.icon:
+            self.icon.icon = ICON_ON if streaming else ICON_WAIT
+            self.icon.title = f"DS4 Wireless Audio: {status}"
+
+    def start_stream(self):
+        os.makedirs(LOG_DIR, exist_ok=True)
+        out = open(STREAM_LOG, "w", encoding="utf-8")
+        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONWARNINGS="ignore")
+        self.proc = subprocess.Popen([python_console_exe(), os.path.join(HERE, "ds4_audio.py"), "--cable", "--auto"],
+                                     cwd=HERE, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     env=env, creationflags=CREATE_NO_WINDOW)
+        out.close()
+        self.started = time.time()
+        log(f"Audio iniciado (pid {self.proc.pid})")
+        self.set_state(True, "Enviando audio al control")
+
+    def stop_stream(self):
+        proc, self.proc = self.proc, None
+        if proc and proc.poll() is None:
+            # taskkill /T cierra también ffmpeg (hijo del envío), que de otro modo podría quedar suelto.
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
+                           creationflags=CREATE_NO_WINDOW)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+    def run(self):
+        backoff = 0
+        cfg_mtime = ds4_config.mtime()
+        log("DS4 Wireless Audio iniciado")
+        while not self.stop.is_set():
+            running = self.proc is not None and self.proc.poll() is None
+            if self.proc is not None and not running:
+                code = self.proc.returncode
+                log(f"Audio terminado (código {code})")
+                # Si terminó enseguida (p. ej. falta VB-Cable), esperar más antes de reintentar.
+                # 3 = cambio de audífonos: reiniciar ya con el otro formato.
+                backoff = 15 if code not in (3, 4) and time.time() - self.started < 10 else 0
+                self.proc = None
+                if code == 4:
+                    log("El control se apagó por inactividad")
+                    self.mark_powered_off("sin uso")
+                else:
+                    self.set_state(False, "Esperando el DS4...")
+
+            elif running and not find_ds4_path():
+                log("El DS4 se desconectó")
+                self.stop_stream()
+                self.set_state(False, "Esperando el DS4...")
+            present = find_ds4_path()
+            if self.off_until_gone and (not present or time.time() > self.off_until_gone):
+                self.off_until_gone = 0.0     # ya se fue (o pasó el plazo): al volver a encenderlo, arrancar
+                if not present:
+                    self.set_state(False, "Control apagado. Pulsa PS para encenderlo.")
+            if self.proc is None and backoff <= 0 and present and not self.off_until_gone:
+                cfg_mtime = ds4_config.mtime()   # el envío arranca ya con la configuración actual
+                self.start_stream()
+            backoff -= POLL_SECONDS
+            self.stop.wait(POLL_SECONDS)
+        self.stop_stream()
+        log("DS4 Wireless Audio cerrado")
+
+    # Menú
+    def restart(self, icon, item):
+        log("Reinicio pedido desde el menú")
+        self.stop_stream()
+
+    def open_settings(self, icon=None, item=None):
+        subprocess.Popen([sys.executable, os.path.join(HERE, "ds4_settings.py")], cwd=HERE)
+
+    def open_log(self, icon, item):
+        if os.path.exists(LOG):
+            os.startfile(LOG)
+
+    def quit(self, icon, item):
+        """Salir de verdad: detener el envío (y ffmpeg), devolver la luz a la normal y cerrar el ícono."""
+        log("Salir pedido desde el menú")
+        self.stop.set()
+        self.stop_stream()
+        restore_controller()
+        restore_output()
+        log("DS4 Wireless Audio cerrado")
+        icon.stop()
+
+
+_mutex = None
+
+
+PREV_OUTPUT = os.path.join(LOG_DIR, "salida_anterior.json")
+
+
+def switch_to_cable():
+    """Guardar la salida actual de Windows y poner el cable virtual como predeterminado."""
+    import json
+    import audio_default as ad
+    try:
+        cable = ad.find_cable_output()
+        if not cable:
+            log("No encontré VB-Cable; no cambio la salida de Windows")
+            return
+        cur_id, cur_name = ad.current_output()
+        if not ad.is_cable(cur_name):   # si ya era el cable (cierre anterior abrupto), conservar lo guardado
+            os.makedirs(LOG_DIR, exist_ok=True)
+            with open(PREV_OUTPUT, "w", encoding="utf-8") as f:
+                json.dump({"id": cur_id, "nombre": cur_name}, f, ensure_ascii=False)
+        if ad.set_default_output(cable[0]):
+            log(f"Salida de Windows: {cable[1]} (antes: {cur_name})")
+    except Exception as exc:  # noqa: BLE001
+        log(f"No se pudo cambiar la salida de Windows: {exc!r}")
+
+
+def restore_output():
+    """Volver a la salida que había antes de abrir el programa (si sigue puesto el cable)."""
+    import json
+    import audio_default as ad
+    try:
+        cur_id, cur_name = ad.current_output()
+        if not ad.is_cable(cur_name):
+            return              # la cambiaste tú mientras corría: respetarla
+        prev = None
+        if os.path.exists(PREV_OUTPUT):
+            with open(PREV_OUTPUT, encoding="utf-8") as f:
+                prev = json.load(f)
+        import soundcard as sc
+        ids = {s.id: s.name for s in sc.all_speakers()}
+        if not prev or prev["id"] not in ids:   # ya no existe: la primera salida real
+            real = [(i, n) for i, n in ids.items() if not ad.is_cable(n)]
+            if not real:
+                return
+            prev = {"id": real[0][0], "nombre": real[0][1]}
+        if ad.set_default_output(prev["id"]):
+            log(f"Salida de Windows restaurada: {prev['nombre']}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"No se pudo restaurar la salida de Windows: {exc!r}")
+
+
+def restore_controller():
+    """Luz azul tenue y reportes normales, como un DS4 conectado sin audio."""
+    try:
+        from ctypes import wintypes
+        from probe_ds4 import FILE_SHARE_RW, GENERIC_READ, GENERIC_WRITE, INVALID, OPEN_EXISTING, k32
+        from tone_test import control_block, with_crc
+        paths = find_ds4_path()
+        if not paths:
+            return
+        h = k32.CreateFileW(paths[0], GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
+        if h == INVALID:
+            return
+        r = control_block(0x40, (0x00, 0x00, 0x20))
+        data = with_crc(r)
+        k32.WriteFile(h, data, len(data), ctypes.byref(wintypes.DWORD()), None)
+        k32.CloseHandle(h)
+    except Exception as exc:  # noqa: BLE001 - al salir, nunca fallar por esto
+        log(f"No se pudo restaurar la luz: {exc!r}")
+
+
+def single_instance():
+    """True si somos la única instancia (mutex con nombre; 183 = ERROR_ALREADY_EXISTS)."""
+    global _mutex
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    _mutex = k32.CreateMutexW(None, False, "Local\\DS4WirelessAudioTray")
+    return ctypes.get_last_error() != 183
+
+
+def main():
+    if not single_instance():
+        return
+    switch_to_cable()
+    sup = Supervisor()
+    menu = pystray.Menu(
+        pystray.MenuItem(lambda item: sup.status, None, enabled=False),
+        pystray.MenuItem("Configuración…", sup.open_settings, default=True),
+        pystray.MenuItem("Reiniciar audio", sup.restart),
+        pystray.MenuItem("Apagar el control", sup.power_off),
+        pystray.MenuItem("Ver registro", sup.open_log),
+        pystray.MenuItem("Salir", sup.quit),
+    )
+    sup.icon = pystray.Icon("DS4WirelessAudio", ICON_WAIT, "DS4 Wireless Audio: Esperando el DS4...", menu)
+    threading.Thread(target=sup.run, daemon=True).start()
+    sup.icon.run()
+
+
+if __name__ == "__main__":
+    main()

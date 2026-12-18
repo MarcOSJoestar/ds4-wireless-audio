@@ -6,9 +6,10 @@ Para revisar que no falte nada: python idiomas/extraer.py revisar
 from idiomas.ui1 import T as _T1
 from idiomas.ui2 import T as _T2
 from idiomas.ui3 import T as _T3
+from idiomas.ui4 import T as _T4
 
 ORDER = ("en", "pt", "fr", "de", "it", "ja", "zh", "ko", "ru", "th", "sv", "pl", "tr")
-ROWS = {**_T1, **_T2, **_T3}
+ROWS = {**_T1, **_T2, **_T3, **_T4}
 try:
     from idiomas.ayuda import T as _TH
     ROWS.update(_TH)

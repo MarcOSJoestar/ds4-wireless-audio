@@ -14,6 +14,7 @@ from tkinter import colorchooser, messagebox, ttk
 import ds4_config as conf
 from ds4_i18n import LANGS, t, windows_language
 from ds4_mic import MIC_RATE
+from ds4_theme import C
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STARTUP_LNK = os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup",
@@ -216,17 +217,17 @@ class MicTest:
 
     def state_text(self):
         if self.error:
-            return self.error, "#b00"
+            return self.error, C["error"]
         if not self.active:
-            return t("Apagado. Pulsa «Probar micrófono» o «Grabar»."), "#555"
+            return t("Apagado. Pulsa «Probar micrófono» o «Grabar»."), C["muted"]
         if self.status is not None and not self.status & 0x40:
-            return t("No hay micrófono: enchufa al control unos audífonos con micrófono."), "#b00"
+            return t("No hay micrófono: enchufa al control unos audífonos con micrófono."), C["error"]
         if self.muted:
-            return t("Micrófono silenciado: pulsa «Activar micrófono» arriba para escucharlo."), "#b06000"
+            return t("Micrófono silenciado: pulsa «Activar micrófono» arriba para escucharlo."), C["warn"]
         if time.monotonic() - self.last_audio > 1.5:
-            return t("Esperando el audio del control…"), "#555"
+            return t("Esperando el audio del control…"), C["muted"]
         via = t("a través de la app") if self.mode == "app" else t("directo del control")
-        return t("Escuchando el micrófono ({via}). Habla para ver la barra.", via=via), "#2a7"
+        return t("Escuchando el micrófono ({via}). Habla para ver la barra.", via=via), C["ok"]
 
     # Grabación
     def start_recording(self):
@@ -407,9 +408,10 @@ class SettingsWindow:
         self.root = root
         self.cfg = conf.load()
         root.title(t("DS4 Wireless Audio: configuración"))
-        style = ttk.Style(root)
-        if "vista" in style.theme_names():
-            style.theme_use("vista")
+        import ds4_theme
+        ds4_theme.setup(root, self.cfg)          # tamaño del texto, alto contraste, daltonismo
+        global OFF, EDGE, FACE_COLORS
+        OFF, EDGE, FACE_COLORS = C["pad_off"], C["pad_edge"], C["face"]
 
         # Pestañas arriba; estado y botones siempre visibles abajo.
         root.columnconfigure(0, weight=1)
@@ -418,7 +420,7 @@ class SettingsWindow:
         main.grid(sticky="nsew")
         main.columnconfigure(0, weight=1)
         main.rowconfigure(1, weight=1)
-        ttk.Label(main, text=controller_status(), foreground="#555").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(main, text=controller_status(), foreground=C["muted"]).grid(row=0, column=0, columnspan=2, sticky="w")
         # Silenciar: siempre a mano, arriba a la derecha.
         mutes = ttk.Frame(main)
         mutes.grid(row=0, column=2, sticky="e")
@@ -442,6 +444,9 @@ class SettingsWindow:
         tabs.add(tab_ctl, text="  " + t("Control") + "  ")
         tabs.add(tab_mouse, text="  " + t("Mouse y teclas") + "  ")
         tabs.add(tab_gen, text="  " + t("General") + "  ")
+        tab_a11y = ttk.Frame(tabs, padding=(8, 6))
+        tabs.add(tab_a11y, text="  " + t("Accesibilidad") + "  ")
+        self.build_accessibility(tab_a11y)
         tab_help = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_help, text="  " + t("Ayuda") + "  ")
         self.build_help(tab_help)
@@ -502,7 +507,7 @@ class SettingsWindow:
         ttk.Combobox(ovf, textvariable=self.overlay_pos, values=list(self.overlay_opts.values()), state="readonly",
                      width=20).pack(side="left", padx=(6, 0))
         ttk.Label(gen, text=t("Atajos del control:  PS + L1 = micrófono,  PS + R1 = audio,  PS + Options = mouse y teclas"),
-                  foreground="#555").grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
+                  foreground=C["muted"]).grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
         lf = ttk.Frame(gen)
         lf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(lf, text=t("Idioma:")).pack(side="left")
@@ -530,7 +535,7 @@ class SettingsWindow:
         self.idle_box.pack(side="left", padx=4)
         ttk.Label(row, text=t("minutos")).pack(side="left")
         ttk.Label(pw, text=t("«Sin uso» = no suena nada, no se habla por el micrófono y no se tocan botones ni sticks.\n"
-                             "Para volver a encenderlo, pulsa el botón PS."), foreground="#777").grid(
+                             "Para volver a encenderlo, pulsa el botón PS."), foreground=C["hint"]).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(4, 6))
         ttk.Button(pw, text=t("Apagar el control ahora"), command=self.power_off_now).grid(row=2, column=0, sticky="w")
         self.idle_on.trace_add("write", lambda *_: self.idle_box.config(
@@ -542,16 +547,16 @@ class SettingsWindow:
         mic.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         self.mic_gain = self.scale(mic, 0, t("Ganancia del micrófono:"), 0, 100, self.cfg["ganancia_mic"], suffix=" %")
         ttk.Label(mic, text=t("Nivel:")).grid(row=1, column=0, sticky="w", pady=3)
-        self.meter = tk.Canvas(mic, width=METER_W, height=18, bg="#e8e8e8", highlightthickness=1,
-                               highlightbackground="#bbb")
+        self.meter = tk.Canvas(mic, width=METER_W, height=18, bg=C["meter_bg"], highlightthickness=1,
+                               highlightbackground=C["edge"])
         self.meter.grid(row=1, column=1, sticky="w", pady=3)
         self.meter_db = ttk.Label(mic, width=8)
         self.meter_db.grid(row=1, column=2, sticky="w")
         for db in (-40, -20, -10, -3):              # marcas de referencia
             x = self.db_to_x(db)
-            self.meter.create_line(x, 13, x, 19, fill="#999")
-        self.meter_bar = self.meter.create_rectangle(0, 0, 0, 20, width=0, fill="#3a3")
-        self.meter_peak = self.meter.create_line(0, 0, 0, 20, fill="#333", width=2)
+            self.meter.create_line(x, 13, x, 19, fill=C["meter_tick"])
+        self.meter_bar = self.meter.create_rectangle(0, 0, 0, 20, width=0, fill=C["meter_ok"])
+        self.meter_peak = self.meter.create_line(0, 0, 0, 20, fill=C["meter_peak"], width=2)
         mb = ttk.Frame(mic)
         mb.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.btn_listen = ttk.Button(mb, text=t("Probar micrófono"), width=19, command=self.toggle_listen)
@@ -565,7 +570,7 @@ class SettingsWindow:
         self.mic_note = ttk.Label(mic, text="", wraplength=380)
         self.mic_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(mic, text=t("La grabación (máx. 1 minuto) se escucha por la salida de Windows: con la app\n"
-                              "abierta, eso es el control."), foreground="#777").grid(
+                              "abierta, eso es el control."), foreground=C["hint"]).grid(
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
         self.meter_level = self.meter_hold = 0.0
@@ -575,7 +580,7 @@ class SettingsWindow:
         # Prueba del control
         ctl = ttk.LabelFrame(tab_ctl, text=t("Prueba del control"), padding=(10, 6))
         ctl.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
-        self.pad = tk.Canvas(ctl, width=PAD_W, height=PAD_H, bg="#f4f4f4", highlightthickness=0)
+        self.pad = tk.Canvas(ctl, width=PAD_W, height=PAD_H, bg=C["pad_bg"], highlightthickness=0)
         self.pad.grid(row=0, column=0, columnspan=3, pady=(0, 4))
         self.draw_pad()
         self.vib_on = tk.BooleanVar(value=True)
@@ -627,12 +632,12 @@ class SettingsWindow:
                          ).grid(row=r, column=c + 1, sticky="w", pady=1)
             self.m_map[key] = var
         ttk.Label(tab_mouse, text=t("Los juegos también reciben los botones: desactívalo (PS + Options) para jugar."),
-                  foreground="#777").grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
+                  foreground=C["hint"]).grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
 
         # Botones
-        self.note = ttk.Label(main, text=t("Los cambios se aplican al instante."), foreground="#555")
+        self.note = ttk.Label(main, text=t("Los cambios se aplican al instante."), foreground=C["muted"])
         self.note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
         btns = ttk.Frame(main)
         btns.grid(row=3, column=0, columnspan=3, sticky="e", pady=(6, 0))
@@ -644,7 +649,13 @@ class SettingsWindow:
         self.tick()
         # Se puede agrandar, pero no achicar más de lo necesario para que se vea todo.
         root.update_idletasks()
-        root.minsize(root.winfo_reqwidth(), root.winfo_reqheight())
+        # Con letra grande puede no caber en la pantalla: nunca más grande que ella (las pestañas se achican
+        # y los botones de abajo siguen a la vista).
+        sw, sh = root.winfo_screenwidth() - 40, root.winfo_screenheight() - 90
+        w, h = min(root.winfo_reqwidth(), sw), min(root.winfo_reqheight(), sh)
+        root.minsize(w, h)
+        if (w, h) != (root.winfo_reqwidth(), root.winfo_reqheight()):
+            root.geometry(f"{w}x{h}+10+10")
 
         # Aplicar en vivo: cualquier cambio se guarda (con una pausa corta mientras se arrastra un control).
         self.original = dict(self.cfg)
@@ -654,6 +665,51 @@ class SettingsWindow:
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
+
+    # Accesibilidad
+    def build_accessibility(self, tab):
+        import ds4_theme
+        tab.columnconfigure(0, weight=1)
+        box = ttk.LabelFrame(tab, text=t("Accesibilidad"), padding=(10, 6))
+        box.grid(row=0, column=0, sticky="ew")
+        ttk.Label(box, text=t("Tamaño del texto:")).grid(row=0, column=0, sticky="w", pady=3)
+        sizes = {s: f"{s} %" for s in ds4_theme.TEXT_SIZES}
+        self.a11y_size = tk.StringVar(value=sizes.get(int(self.cfg["tamano_texto"]), "100 %"))
+        ttk.Combobox(box, textvariable=self.a11y_size, values=list(sizes.values()), state="readonly", width=8
+                     ).grid(row=0, column=1, sticky="w", padx=(6, 0), pady=3)
+        self.a11y_contrast = tk.BooleanVar(value=bool(self.cfg["alto_contraste"]))
+        ttk.Checkbutton(box, text=t("Alto contraste (fondo negro, texto blanco, bordes amarillos)"),
+                        variable=self.a11y_contrast).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.a11y_cb = tk.BooleanVar(value=bool(self.cfg["daltonismo"]))
+        ttk.Checkbutton(box, text=t("Colores para daltonismo (azul y naranja en lugar de verde y rojo)"),
+                        variable=self.a11y_cb).grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        ttk.Label(box, text=t("Al cambiar estas opciones la ventana se vuelve a abrir. También se aplican al "
+                              "cartel en pantalla."), foreground=C["hint"], wraplength=520, justify="left").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        def changed(*_):
+            size = int(self.a11y_size.get().split()[0])
+            new = {"tamano_texto": size, "alto_contraste": bool(self.a11y_contrast.get()),
+                   "daltonismo": bool(self.a11y_cb.get())}
+            if all(self.cfg.get(k) == v for k, v in new.items()):
+                return
+            self.cfg.update(new)
+            self.reopen()
+
+        for var in (self.a11y_size, self.a11y_contrast, self.a11y_cb):
+            var.trace_add("write", changed)
+
+    def reopen(self):
+        """Guardar y volver a abrir la ventana (para idioma y accesibilidad, que se arman al crearla)."""
+        if self._pending:
+            self.root.after_cancel(self._pending)
+            self.apply()
+        conf.save(self.cfg)
+        args = [sys.executable] + ([] if getattr(sys, "frozen", False) else [os.path.abspath(__file__)])
+        if getattr(sys, "frozen", False):
+            args.append("settings")
+        subprocess.Popen(args, cwd=HERE, creationflags=CREATE_NO_WINDOW)
+        self.close()
 
     # Ayuda
     def build_help(self, tab):
@@ -665,7 +721,8 @@ class SettingsWindow:
         self.faq = [(t(q), [t(s) for s in steps]) for q, steps in FAQ]
         lb = tk.Listbox(tab, activestyle="none", exportselection=False, width=44, height=14, relief="solid",
                         borderwidth=1,
-                        font=("Segoe UI", 9), selectbackground="#2b6cb0", highlightthickness=0)
+                        font=("Segoe UI", 9), selectbackground=C["accent"], selectforeground="#000000" if C["bg"] else "#ffffff",
+                        bg=C["field_bg"], fg=C["fg"], highlightthickness=0)
         for q, _ in self.faq:
             lb.insert("end", "  " + q)
         lb.grid(row=1, column=0, sticky="nsw", padx=(0, 8))
@@ -673,10 +730,10 @@ class SettingsWindow:
         no_spaces = language() in ("ja", "zh", "th")     # sin espacios entre palabras: cortar por carácter
         box = tk.Text(tab, wrap="char" if no_spaces else "word", width=40, height=14, relief="solid", borderwidth=1,
                       padx=10, pady=8,
-                      font=("Segoe UI", 9), cursor="arrow", spacing1=2, spacing3=6)
+                      font=("Segoe UI", 9), cursor="arrow", spacing1=2, spacing3=6, bg=C["field_bg"], fg=C["fg"])
         box.grid(row=1, column=1, sticky="nsew")
         box.tag_configure("title", font=("Segoe UI", 10, "bold"), spacing3=8)
-        box.tag_configure("num", font=("Segoe UI", 9, "bold"), foreground="#2b6cb0")
+        box.tag_configure("num", font=("Segoe UI", 9, "bold"), foreground=C["accent"])
         box.tag_configure("step", lmargin1=0, lmargin2=22)
         self.help_list, self.help_box = lb, box
 
@@ -813,28 +870,20 @@ class SettingsWindow:
         try:
             conf.save(cfg)
         except OSError as exc:
-            self.note.config(text=t("No se pudo guardar: {e}", e=exc), foreground="#b00")
+            self.note.config(text=t("No se pudo guardar: {e}", e=exc), foreground=C["error"])
             return
         self.cfg = cfg
         self._my_mtime = conf.mtime()
         self.note.config(text=t("Aplicando el nuevo formato (el audio se corta un segundo)...") if restart
-                         else t("Aplicado."), foreground="#555")
+                         else t("Aplicado."), foreground=C["muted"])
 
     def change_language(self):
         """Guardar el idioma y volver a abrir la ventana con los textos nuevos."""
         code = next((k for k, v in self.langs.items() if v == self.lang.get()), "auto")
         if code == self.cfg.get("idioma", "auto"):
             return
-        if self._pending:
-            self.root.after_cancel(self._pending)
-            self.apply()
         self.cfg["idioma"] = code
-        conf.save(self.cfg)
-        args = [sys.executable] + ([] if getattr(sys, "frozen", False) else [os.path.abspath(__file__)])
-        if getattr(sys, "frozen", False):
-            args.append("settings")
-        subprocess.Popen(args, cwd=HERE, creationflags=CREATE_NO_WINDOW)
-        self.close()
+        self.reopen()
 
     def apply_startup(self):
         try:
@@ -938,13 +987,13 @@ class SettingsWindow:
             self.meter_hold, self.meter_hold_t = self.meter_level, now
         db = 20 * math.log10(self.meter_level) if self.meter_level > 1e-5 else METER_MIN_DB
         x = self.db_to_x(db)
-        color = "#d33" if db > -3 else "#e0a800" if db > -12 else "#3a3"
+        color = C["meter_clip"] if db > -3 else C["meter_mid"] if db > -12 else C["meter_ok"]
         self.meter.coords(self.meter_bar, 0, 0, x, 20)
         self.meter.itemconfig(self.meter_bar, fill=color)
         hold_db = 20 * math.log10(self.meter_hold) if self.meter_hold > 1e-5 else METER_MIN_DB
         hx = self.db_to_x(hold_db)
         self.meter.coords(self.meter_peak, hx, 0, hx, 20)
-        self.meter_db.config(text=f"{db:.0f} dB" if m.active and db > METER_MIN_DB else "")
+        self.meter_db.config(text=(f"{db:.0f} dB" + (" ⚠" if db > -3 else "")) if m.active and db > METER_MIN_DB else "")
 
         if m.recording:
             secs = m.rec_len / MIC_RATE
@@ -965,7 +1014,7 @@ class SettingsWindow:
     # Prueba del control
     def draw_pad(self):
         c, it = self.pad, {}
-        body = "#e8e8e8"
+        body = C["pad_body"]
         c.create_oval(20, 60, 150, 205, fill=body, outline="")
         c.create_oval(290, 60, 420, 205, fill=body, outline="")
         c.create_rectangle(80, 40, 360, 160, fill=body, outline="")
@@ -973,12 +1022,12 @@ class SettingsWindow:
         def box(name, x0, y0, x1, y1, label=None):
             it[name] = c.create_rectangle(x0, y0, x1, y1, fill=OFF, outline=EDGE)
             if label:
-                c.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, font=("Segoe UI", 7))
+                c.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, font=("Segoe UI", -9), fill=C["pad_text"])
 
         for side, x in (("L", 70), ("R", 330)):          # gatillos (barra) y bumpers
             c.create_rectangle(x, 4, x + 40, 22, fill=OFF, outline=EDGE)
-            it[side + "2bar"] = c.create_rectangle(x, 4, x, 22, fill="#f59e0b", width=0, state="hidden")
-            c.create_text(x + 20, 13, text=side + "2", font=("Segoe UI", 7))
+            it[side + "2bar"] = c.create_rectangle(x, 4, x, 22, fill=C["pad_on"], width=0, state="hidden")
+            c.create_text(x + 20, 13, text=side + "2", font=("Segoe UI", -9), fill=C["pad_text"])
             box(side + "1", x, 26, x + 40, 36, side + "1")
         for name, (x0, y0) in {"arriba": (97, 66), "abajo": (97, 98), "izquierda": (81, 82),
                                "derecha": (113, 82)}.items():
@@ -986,17 +1035,17 @@ class SettingsWindow:
         for name, (x, y, sym) in {"triangulo": (335, 68, "△"), "equis": (335, 112, "✕"), "cuadrado": (313, 90, "□"),
                                   "circulo": (357, 90, "○")}.items():
             it[name] = c.create_oval(x - 10, y - 10, x + 10, y + 10, fill=OFF, outline=EDGE)
-            c.create_text(x, y, text=sym, font=("Segoe UI", 9, "bold"))
+            c.create_text(x, y, text=sym, font=("Segoe UI", -12, "bold"), fill=C["pad_text"])
         box("share", 148, 50, 166, 60)
-        c.create_text(157, 42, text="Share", font=("Segoe UI", 7))
+        c.create_text(157, 42, text="Share", font=("Segoe UI", -9), fill=C["pad_text"])
         box("options", 274, 50, 292, 60)
-        c.create_text(283, 42, text="Options", font=("Segoe UI", 7))
+        c.create_text(283, 42, text="Options", font=("Segoe UI", -9), fill=C["pad_text"])
         box("panel", 176, 44, 264, 100, t("panel táctil"))
         it["PS"] = c.create_oval(212, 118, 228, 134, fill=OFF, outline=EDGE)
-        c.create_text(220, 142, text="PS", font=("Segoe UI", 7))
+        c.create_text(220, 142, text="PS", font=("Segoe UI", -9), fill=C["pad_text"])
         for name, cx in (("L3", 165), ("R3", 275)):
             it[name] = c.create_oval(cx - 24, 150 - 24, cx + 24, 150 + 24, fill=OFF, outline=EDGE)
-            it[name + "dot"] = c.create_oval(cx - 8, 142, cx + 8, 158, fill="#555", outline="")
+            it[name + "dot"] = c.create_oval(cx - 8, 142, cx + 8, 158, fill=C["pad_dot"], outline="")
         self.pad_items = it
 
     def update_pad(self, st):
@@ -1004,14 +1053,17 @@ class SettingsWindow:
         pressed = st["botones"] if st else set()
         for name in ("arriba", "abajo", "izquierda", "derecha", "L1", "R1", "share", "options", "panel", "PS",
                      "triangulo", "circulo", "equis", "cuadrado"):
-            on = FACE_COLORS.get(name, "#f59e0b")
-            c.itemconfig(it[name], fill=on if name in pressed else OFF)
+            on = FACE_COLORS.get(name, C["pad_on"])
+            down = name in pressed            # apretado: color y además borde grueso (no solo el color)
+            c.itemconfig(it[name], fill=on if down else OFF, outline=C["pad_edge_on"] if down else EDGE,
+                         width=C["pad_edge_w"] if down else 1)
         for side, x in (("L", 70), ("R", 330)):
             v = st[side.lower() + "2"] if st else 0
             c.coords(it[side + "2bar"], x, 4, x + 40 * v / 255, 22)
             c.itemconfig(it[side + "2bar"], state="normal" if v > 2 else "hidden")
         for name, cx, kx, ky in (("L3", 165, "lx", "ly"), ("R3", 275, "rx", "ry")):
-            c.itemconfig(it[name], fill="#f59e0b" if name in pressed else OFF)
+            c.itemconfig(it[name], fill=C["pad_on"] if name in pressed else OFF,
+                         width=C["pad_edge_w"] if name in pressed else 1)
             dx = (st[kx] - 128) / 128 * 16 if st else 0
             dy = (st[ky] - 128) / 128 * 16 if st else 0
             c.coords(it[name + "dot"], cx + dx - 8, 150 + dy - 8, cx + dx + 8, 150 + dy + 8)
@@ -1032,7 +1084,7 @@ class SettingsWindow:
         c = self.ctltest
         if not c.stop and not self.manual_until:
             if c.error:
-                self.ctl_note.config(text=c.error, foreground="#b00")
+                self.ctl_note.config(text=c.error, foreground=C["error"])
             return
         now = time.monotonic()
         st = c.state
@@ -1054,9 +1106,9 @@ class SettingsWindow:
             c.rumble(desired[0], desired[1], 300 if desired != (0, 0) else 0)
             self.last_rumble, self.last_rumble_t = desired, now
         if c.error:
-            self.ctl_note.config(text=c.error, foreground="#b00")
+            self.ctl_note.config(text=c.error, foreground=C["error"])
         elif st is None:
-            self.ctl_note.config(text=t("Esperando datos del control…"), foreground="#555")
+            self.ctl_note.config(text=t("Esperando datos del control…"), foreground=C["muted"])
         else:
             s = st["estado"]
             parts = [t("Presiona botones, mueve los sticks y aprieta L2/R2.")]
@@ -1070,7 +1122,7 @@ class SettingsWindow:
             pressed = sorted(st["botones"])
             if pressed:
                 parts.append(t("Presionado:") + " " + ", ".join(t(BUTTON_NAMES.get(b, b)) for b in pressed))
-            self.ctl_note.config(text="  ".join(parts), foreground="#555")
+            self.ctl_note.config(text="  ".join(parts), foreground=C["muted"])
 
     def power_off_now(self):
         if not messagebox.askyesno("DS4 Wireless Audio", t("¿Apagar el control ahora?") + "\n" +
@@ -1080,9 +1132,9 @@ class SettingsWindow:
         self.refresh_buttons()
         from ds4_power import power_off
         if power_off():
-            self.note.config(text=t("Control apagado."), foreground="#555")
+            self.note.config(text=t("Control apagado."), foreground=C["muted"])
         else:
-            self.note.config(text=t("No se pudo apagar el control (¿está conectado por Bluetooth?)."), foreground="#b00")
+            self.note.config(text=t("No se pudo apagar el control (¿está conectado por Bluetooth?)."), foreground=C["error"])
 
     def close(self):
         self.ctltest.end()

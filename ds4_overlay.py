@@ -12,6 +12,7 @@ import threading
 import time
 
 import ds4_config as conf
+import ds4_theme
 from ds4_i18n import t
 
 POSITIONS = ("arriba_derecha", "arriba_izquierda", "abajo_derecha", "abajo_izquierda")
@@ -90,10 +91,22 @@ class Overlay:
             if time.monotonic() < state["until"]:
                 text_lines += state.get("unmuted", [])
             text = "\n".join(text_lines) if cfg.get("overlay", True) else ""
+            look = (cfg.get("tamano_texto"), cfg.get("alto_contraste"), cfg.get("daltonismo"))
+            if look != state.get("look"):            # accesibilidad: tamaño, contraste y colores
+                state["look"], state["shown"] = look, None
+                pal = ds4_theme.palette(cfg)
+                state["pal"] = pal
+                label.config(font=("Segoe UI", round(11 * ds4_theme.scale_factor(cfg)), "bold"))
+                win.attributes("-alpha", pal["overlay_alpha"])
+                hc = "#ffd400" if cfg.get("alto_contraste") else bg
+                win.configure(bg=hc)
+                label.pack_configure(padx=2 if cfg.get("alto_contraste") else 0,
+                                     pady=2 if cfg.get("alto_contraste") else 0)
             if text != state["shown"]:
                 state["shown"] = text
                 if text:
-                    label.config(text=text, fg="#ffb020" if muted else "#7ee07e")
+                    pal = state["pal"]
+                    label.config(text=text, fg=pal["overlay_muted"] if muted else pal["overlay_on"])
                     place()
                     win.deiconify()
                     win.attributes("-topmost", True)

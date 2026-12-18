@@ -52,6 +52,7 @@ class _GUID(ctypes.Structure):
 _HID_IFACE = _GUID(0x4D1E55B2, 0xF16F, 0x11CF, (ctypes.c_ubyte * 8)(0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30))
 _BT_HID = "{00001124-0000-1000-8000-00805f9b34fb}"   # perfil HID por Bluetooth
 _SONY_BT = "vid&0002054c"
+_DS4_PIDS = ("pid&05c4", "pid&09cc")   # DS4 v1 (CUH-ZCT1) y v2 (CUH-ZCT2); no DualSense ni otros
 
 
 def find_ds4_path(bluetooth_only=True):
@@ -67,7 +68,7 @@ def find_ds4_path(bluetooth_only=True):
     found = []
     for p in paths:
         low = p.lower()
-        if _BT_HID in low and _SONY_BT in low:
+        if _BT_HID in low and _SONY_BT in low and any(pid in low for pid in _DS4_PIDS):
             found.append(p)
         elif not bluetooth_only and "vid_054c" in low:
             found.append(p)

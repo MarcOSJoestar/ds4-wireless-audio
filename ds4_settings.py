@@ -31,9 +31,14 @@ def pythonw_exe():
 
 def set_startup(enabled):
     if enabled:
+        if getattr(sys, "frozen", False):        # versión instalable: el .exe abre la bandeja
+            target, arguments = sys.executable, ""
+        else:
+            target, arguments = pythonw_exe(), f"\"{os.path.join(HERE, 'ds4_tray.py')}\""
+        work = os.path.dirname(target) if getattr(sys, "frozen", False) else HERE
         ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{STARTUP_LNK}');"
-              f"$s.TargetPath='{pythonw_exe()}';$s.Arguments='\"{os.path.join(HERE, 'ds4_tray.py')}\"';"
-              f"$s.WorkingDirectory='{HERE}';$s.Description='Audio del DS4 por Bluetooth';$s.Save()")
+              f"$s.TargetPath='{target}';$s.Arguments='{arguments}';$s.WorkingDirectory='{work}';"
+              f"$s.Description='Audio del DS4 por Bluetooth';$s.Save()")
         subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=CREATE_NO_WINDOW, check=False)
     elif os.path.exists(STARTUP_LNK):
         os.remove(STARTUP_LNK)

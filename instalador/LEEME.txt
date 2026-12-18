@@ -1,0 +1,70 @@
+DS4 Wireless Audio
+==================
+Hace sonar el parlante del DualShock 4 (PS4) y los audífonos enchufados al control,
+por Bluetooth y sin cable, como en la consola. También permite probar el micrófono
+de los audífonos.
+
+Requisitos
+----------
+- Windows 10 u 11 de 64 bits, con Bluetooth.
+- Un DualShock 4 original de Sony (v1 o v2).
+- Internet durante la instalación (para descargar VB-Cable si falta).
+
+Instalación
+-----------
+1. Descomprime TODO el .zip en una carpeta (por ejemplo, en Descargas).
+2. Haz doble clic en "Instalar.bat".
+   - Si Windows muestra "Windows protegió su PC", pulsa "Más información" y luego
+     "Ejecutar de todas formas". El programa no está firmado, por eso aparece el aviso.
+3. Si no tienes VB-Cable, el instalador lo descarga de vb-audio.com y abre su instalador:
+   acepta el permiso de administrador, pulsa "Install Driver" y cierra esa ventana.
+   Después REINICIA el PC.
+
+Uso
+---
+1. Empareja el DS4 por Bluetooth: mantén PS + Share hasta que la luz parpadee rápido
+   y agrégalo en Configuración de Windows > Bluetooth y dispositivos > Agregar dispositivo.
+2. Abre "DS4 Wireless Audio" desde el escritorio.
+3. Aparece un ícono junto al reloj (puede estar en la flecha ^ de íconos ocultos):
+   gris = esperando el control, verde = enviando audio.
+4. Windows pasa solo la salida de sonido a "CABLE Input", y el sonido sale por el control.
+   - Luz verde tenue = parlante del control.
+   - Luz violeta tenue = audífonos enchufados al control (cambia solo).
+5. Para terminar: clic derecho en el ícono > Salir. Windows vuelve a tu salida de sonido normal.
+
+Configuración (doble clic en el ícono)
+--------------------------------------
+- Pestaña Audio: salida, calidad, volumen y color de la luz.
+- Pestaña Micrófono: barra de nivel, grabar hasta 1 minuto y escuchar la grabación.
+- Pestaña General: ganancia, brillo, iniciar con Windows y apagado automático del control.
+
+Si el sonido se corta
+---------------------
+- En Configuración > Audio, prueba la calidad "Sin cortes" (parlante) o "Equilibrado" /
+  "Menos datos" (audífonos). Los cortes dependen de la antena Bluetooth de cada PC.
+- Acerca el control al PC.
+- Cierra Steam o desactiva el soporte de mandos de PlayStation en Steam Input: Steam
+  también le habla al control y puede chocar con el audio.
+
+Problemas
+---------
+- "No está instalado VB-Cable": vuelve a ejecutar Instalar.bat y luego reinicia el PC.
+- El ícono queda gris: el control no está conectado por Bluetooth (por cable USB
+  no hace falta este programa: Windows ya lo usa como tarjeta de sonido).
+- Registro para revisar errores: clic derecho en el ícono > Ver registro
+  (carpeta %LOCALAPPDATA%\DS4Audio).
+
+Desinstalar (deja el PC como estaba antes)
+------------------------------------------
+Dos formas, hacen lo mismo:
+- Configuración de Windows > Aplicaciones > Aplicaciones instaladas > "DS4 Wireless Audio" > Desinstalar.
+- O doble clic en "Desinstalar.bat".
+
+El desinstalador:
+- Cierra el programa y vuelve a poner la salida de sonido que tenías antes.
+- Borra el programa, sus accesos directos (escritorio, menú Inicio, inicio con Windows),
+  la configuración y los registros.
+- Quita VB-Cable SOLO si lo instaló este instalador: se abre su ventana, pulsa
+  "Remove Driver" y después reinicia el PC. Si ya tenías VB-Cable antes, lo deja.
+
+Proyecto en desarrollo y probado en un solo PC. Si algo falla, avisa y manda el registro.

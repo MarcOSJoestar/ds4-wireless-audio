@@ -35,6 +35,11 @@ winmm = ctypes.WinDLL("winmm")
 
 
 def find_ffmpeg():
+    if getattr(sys, "frozen", False):          # versión instalable: ffmpeg.exe viaja junto al programa
+        for base in (os.path.dirname(sys.executable), getattr(sys, "_MEIPASS", "")):
+            cand = os.path.join(base, "ffmpeg.exe")
+            if os.path.exists(cand):
+                return cand
     exe = shutil.which("ffmpeg")
     if exe:
         return exe
@@ -58,7 +63,8 @@ def start_encoder(args):
     else:
         cmd = base + ["-i", args.file] + gain + out
     stdin = subprocess.PIPE if args.loopback else subprocess.DEVNULL
-    return subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, bufsize=0)
+    return subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, bufsize=0,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # sin ventana negra
 
 
 SOUND_THRESHOLD = 0.002     # pico (~-54 dBFS) por encima del cual "está sonando algo"
@@ -92,7 +98,8 @@ def loopback_capture(proc, stop, device=None, gain=None, activity=None):
                 activity[0] = time.monotonic()
             try:
                 proc.stdin.write((mono * 32767).astype("<i2").tobytes())
-            except (BrokenPipeError, OSError):
+            except (BrokenPipeError, OSError) as exc:
+                print(f"{time.strftime('%H:%M:%S')} la captura no pudo pasarle audio a ffmpeg: {exc!r}")
                 break
 
 
@@ -102,6 +109,7 @@ def encoder_reader(proc, queue, lock, stop, live, mono=False):
     while not stop.is_set():
         chunk = proc.stdout.read(4096)
         if not chunk:
+            print(f"{time.strftime('%H:%M:%S')} ffmpeg dejó de entregar audio (código {proc.poll()})")
             break
         buf += chunk
         used = 0
@@ -457,6 +465,7 @@ def main():
                 frames = [queue.popleft() for _ in range(take)]
                 finished = stop.is_set() and not queue
             if finished and not frames:
+                print(f"{time.strftime('%H:%M:%S')} Salida: la fuente de audio terminó")
                 break
             if len(frames) < FRAMES_PER_REPORT:
                 if not args.loopback:
@@ -482,7 +491,8 @@ def main():
             write_times.append(t_done - t_w)
             send_marks.append(t_w)
             if not ok:
-                print("Error al escribir al DS4:", ctypes.get_last_error())
+                print(f"{time.strftime('%H:%M:%S')} Salida: error al escribir al DS4 ({ctypes.get_last_error()}); "
+                      "¿se apagó o se desconectó?")
                 break
             counter += args.counter_step if args.counter_step is not None else FRAMES_PER_REPORT
             sent += 1

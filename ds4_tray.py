@@ -26,6 +26,18 @@ CREATE_NO_WINDOW = 0x08000000
 POLL_SECONDS = 2
 
 
+FROZEN = getattr(sys, "frozen", False)   # versión instalable (un solo DS4WirelessAudio.exe)
+
+
+def app_command(mode, *extra):
+    """Cómo lanzar una parte del programa: 'audio' (envío) o 'settings' (ventana)."""
+    if FROZEN:
+        return [sys.executable, mode, *extra]
+    script = {"audio": "ds4_audio.py", "settings": "ds4_settings.py"}[mode]
+    exe = python_console_exe() if mode == "audio" else sys.executable
+    return [exe, os.path.join(HERE, script), *extra]
+
+
 def python_console_exe():
     """python.exe junto a pythonw.exe (el hijo necesita consola oculta para ffmpeg)."""
     exe = sys.executable
@@ -87,9 +99,14 @@ class Supervisor:
 
     def start_stream(self):
         os.makedirs(LOG_DIR, exist_ok=True)
-        out = open(STREAM_LOG, "w", encoding="utf-8")
+        # El registro acumula (con fecha) para poder ver por qué terminó un envío anterior.
+        if os.path.exists(STREAM_LOG) and os.path.getsize(STREAM_LOG) > 1_000_000:
+            os.replace(STREAM_LOG, STREAM_LOG + ".1")
+        out = open(STREAM_LOG, "a", encoding="utf-8")
+        out.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} inicio del envío =====\n")
+        out.flush()
         env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONWARNINGS="ignore")
-        self.proc = subprocess.Popen([python_console_exe(), os.path.join(HERE, "ds4_audio.py"), "--cable", "--auto"],
+        self.proc = subprocess.Popen(app_command("audio", "--cable", "--auto"),
                                      cwd=HERE, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                      env=env, creationflags=CREATE_NO_WINDOW)
         out.close()
@@ -150,7 +167,7 @@ class Supervisor:
         self.stop_stream()
 
     def open_settings(self, icon=None, item=None):
-        subprocess.Popen([sys.executable, os.path.join(HERE, "ds4_settings.py")], cwd=HERE)
+        subprocess.Popen(app_command("settings"), cwd=HERE)
 
     def open_log(self, icon, item):
         if os.path.exists(LOG):
@@ -181,7 +198,7 @@ def switch_to_cable():
         cable = ad.find_cable_output()
         if not cable:
             log("No encontré VB-Cable; no cambio la salida de Windows")
-            return
+            return False
         cur_id, cur_name = ad.current_output()
         if not ad.is_cable(cur_name):   # si ya era el cable (cierre anterior abrupto), conservar lo guardado
             os.makedirs(LOG_DIR, exist_ok=True)
@@ -250,7 +267,13 @@ def single_instance():
 def main():
     if not single_instance():
         return
-    switch_to_cable()
+    if switch_to_cable() is False:
+        # Sin VB-Cable no hay de dónde tomar el audio de Windows: avisar y no quedar a medias.
+        ctypes.windll.user32.MessageBoxW(
+            None, "No está instalado VB-Cable (el cable de audio virtual que usa DS4 Wireless Audio).\n\n"
+                  "Instálalo con «Instalar.bat» o desde vb-audio.com/Cable, reinicia el PC y vuelve a abrir "
+                  "DS4 Wireless Audio.", "DS4 Wireless Audio", 0x30)
+        return
     sup = Supervisor()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),

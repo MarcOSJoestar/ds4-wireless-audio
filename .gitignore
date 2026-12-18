@@ -9,3 +9,6 @@ mic_probe_dump.txt
 # Python
 __pycache__/
 *.pyc
+
+# Salida compilada del instalador (exe + ffmpeg, muy pesada)
+instalador_salida/

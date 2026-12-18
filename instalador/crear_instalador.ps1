@@ -1,0 +1,35 @@
+﻿# Arma la carpeta del instalador y el .zip para compartir.
+# Uso (desde la carpeta del proyecto):  powershell -ExecutionPolicy Bypass -File instalador\crear_instalador.ps1
+# Requiere: Python con los paquetes del proyecto + pyinstaller, y ffmpeg (winget install Gyan.FFmpeg).
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$out = Join-Path $root 'instalador_salida'
+$build = Join-Path $out 'build'
+$pkg = Join-Path $out 'DS4WirelessAudio_Instalador'
+Set-Location $root
+
+$ffmpeg = python -c "import ds4_audio; print(ds4_audio.find_ffmpeg())"
+if (-not (Test-Path $ffmpeg)) { throw "No encuentro ffmpeg" }
+Write-Host "ffmpeg: $ffmpeg"
+
+New-Item -ItemType Directory -Force $build | Out-Null
+$ico = Join-Path $build 'ds4.ico'
+python -c "import sys; from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle((16, 64, 240, 192), radius=56, fill=(30, 170, 80, 255)); d.ellipse((56, 104, 96, 144), fill=(255, 255, 255, 230)); d.ellipse((160, 104, 200, 144), fill=(255, 255, 255, 230)); img.save(sys.argv[1], sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])" $ico
+
+python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico `
+    --collect-all soundcard --hidden-import pystray._win32 `
+    --add-binary "$ffmpeg;." `
+    --distpath (Join-Path $build 'dist') --workpath (Join-Path $build 'work') --specpath $build `
+    ds4_app.py
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló" }
+
+if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
+New-Item -ItemType Directory -Force $pkg | Out-Null
+Copy-Item (Join-Path $build 'dist\DS4WirelessAudio') $pkg -Recurse
+foreach ($f in 'Instalar.bat', 'Desinstalar.bat', 'instalar.ps1', 'desinstalar.ps1', 'LEEME.txt') {
+    Copy-Item (Join-Path $PSScriptRoot $f) $pkg
+}
+$zip = "$pkg.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path "$pkg\*" -DestinationPath $zip -CompressionLevel Optimal
+Write-Host ("Listo: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))

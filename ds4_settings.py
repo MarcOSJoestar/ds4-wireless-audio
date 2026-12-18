@@ -338,7 +338,8 @@ class ControllerTest:
         h = k32.CreateFileW(self.path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
         if h == INVALID:
             self.error = t("No se pudo abrir el control.")
-            self.stop = None
+            if self.stop is stop:
+                self.stop = None
             return
         if not conf.stream_running():
             enable_full_mode(h)          # sin el envío, el control puede estar en modo básico
@@ -355,6 +356,8 @@ class ControllerTest:
                     self.state = st
         finally:
             k32.CloseHandle(h)
+            if self.stop is stop and not stop.is_set():
+                self.stop = None             # se cortó: la ventana vuelve a buscar el control
 
     def end(self):
         if self.stop:
@@ -431,7 +434,9 @@ class SettingsWindow:
         main.grid(sticky="nsew")
         main.columnconfigure(0, weight=1)
         main.rowconfigure(1, weight=1)
-        ttk.Label(main, text=controller_status(), foreground=C["muted"]).grid(row=0, column=0, columnspan=2, sticky="w")
+        self.status = ttk.Label(main, text=controller_status(), foreground=C["muted"])
+        self.status.grid(row=0, column=0, columnspan=2, sticky="w")
+        self._status_text, self._next_status, self._ctl_retry = None, time.monotonic() + 2, 0.0
         # Silenciar: siempre a mano, arriba a la derecha.
         mutes = ttk.Frame(main)
         mutes.grid(row=0, column=2, sticky="e")
@@ -1187,9 +1192,23 @@ class SettingsWindow:
         self.btn_play.config(text="■ " + t("Detener") if m.playing else "▶ " + t("Reproducir"),
                              state="normal" if has_take or m.playing else "disabled")
 
+    def status_now(self):
+        """Volver a mirar si el DS4 está conectado (en segundo plano: buscarlo tarda un poco)."""
+        self._next_status = time.monotonic() + 2
+
+        def look():
+            self._status_text = controller_status()
+        threading.Thread(target=look, daemon=True).start()
+
     def tick(self):
         """Refresca la barra (cada 40 ms): sube rápido, baja suave, con marca de pico de 1.5 s."""
         m = self.mictest
+        if time.monotonic() >= self._next_status:        # estado del control arriba, siempre al día
+            self.status_now()
+        if self._status_text is not None:
+            if self._status_text != self.status.cget("text"):
+                self.status.config(text=self._status_text)
+            self._status_text = None
         if time.monotonic() >= self._next_ext_check:      # ¿alguien más cambió el modo mouse (PS + Options)?
             self._next_ext_check = time.monotonic() + 0.5
             mt = conf.mtime()
@@ -1312,6 +1331,11 @@ class SettingsWindow:
 
     def controller_tick(self):
         c = self.ctltest
+        if not c.stop and self.tabs.select() == str(self.tab_ctl) and time.monotonic() >= self._ctl_retry:
+            self._ctl_retry = time.monotonic() + 1.5     # ¿se conectó (o reconectó) el control?
+            c.start()
+            if c.stop:
+                self.status_now()
         if not c.stop and not self.manual_until:
             if c.error:
                 self.ctl_note.config(text=c.error, foreground=C["error"])

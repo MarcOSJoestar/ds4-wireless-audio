@@ -35,6 +35,8 @@ DEFAULTS = {
     "brillo": 25,                # % (0 = luz apagada)
     "entrada": "CABLE Output",
     "ganancia_mic": 50,          # % de la ganancia máxima del micrófono del DS4 (100 % satura la voz)
+    "silenciar_audio": False,    # volumen del parlante y audífonos a 0 (en el control)
+    "silenciar_mic": False,      # micrófono con ganancia 0 y sin entregar audio
     "notificaciones": True,      # avisos de Windows: DS4 detectado / desconectado / apagado
     "apagado_auto": False,       # apagar el control si no se usa
     "apagado_min": 10,           # minutos sin sonido, sin voz en el micrófono y sin tocar botones/sticks
@@ -89,6 +91,19 @@ def rumble_packet(strong, weak, ms):
     """Orden de vibración: motor fuerte (izq.) y suave (der.) 0-255, durante `ms` milisegundos."""
     return b"R" + bytes([max(0, min(255, int(strong))), max(0, min(255, int(weak)))]) + \
         max(0, min(65535, int(ms))).to_bytes(2, "little")
+
+
+def speaker_volume(cfg):
+    return 0 if cfg.get("silenciar_audio") else max(0, min(79, int(cfg["volumen_parlante"])))
+
+
+def headphone_volume(cfg):
+    return 0 if cfg.get("silenciar_audio") else max(0, min(79, int(cfg["volumen_audifonos"])))
+
+
+def mic_gain(cfg):
+    """Byte de ganancia del micrófono para el control (0 si está silenciado)."""
+    return 0 if cfg.get("silenciar_mic") else mic_gain_byte(cfg["ganancia_mic"])
 
 
 def mic_gain_byte(percent):

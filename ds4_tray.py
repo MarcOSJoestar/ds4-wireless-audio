@@ -96,6 +96,16 @@ class Supervisor:
         elif not first and not self.off_until_gone:
             self.notify("DS4 desconectado. Esperando a que vuelva a conectarse.")
 
+    def toggle(self, key):
+        """Silenciar/activar audio o micrófono (el envío lo aplica en vivo al leer la configuración)."""
+        cfg = ds4_config.load()
+        cfg[key] = not cfg[key]
+        ds4_config.save(cfg)
+        what = "Audio" if key == "silenciar_audio" else "Micrófono"
+        log(f"{what} {'silenciado' if cfg[key] else 'activado'} desde el menú")
+        if self.icon:
+            self.icon.update_menu()
+
     def mark_powered_off(self, why):
         self.off_until_gone = time.time() + 60
         self.set_state(False, f"Control apagado ({why})")
@@ -301,6 +311,12 @@ def main():
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),
         pystray.MenuItem("Configuración…", sup.open_settings, default=True),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Silenciar audio", lambda icon, item: sup.toggle("silenciar_audio"),
+                         checked=lambda item: bool(ds4_config.load()["silenciar_audio"])),
+        pystray.MenuItem("Silenciar micrófono", lambda icon, item: sup.toggle("silenciar_mic"),
+                         checked=lambda item: bool(ds4_config.load()["silenciar_mic"])),
+        pystray.Menu.SEPARATOR,
         pystray.MenuItem("Reiniciar audio", sup.restart),
         pystray.MenuItem("Apagar el control", sup.power_off),
         pystray.MenuItem("Ver registro", sup.open_log),

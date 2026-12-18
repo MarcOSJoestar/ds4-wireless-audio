@@ -89,10 +89,13 @@ class MicTest:
         self.playing = None         # threading.Event para detener la reproducción
         self.play_pos = 0
         self.error = None
+        self.muted = False
 
     # Captura
     def on_pcm(self, x):
         import numpy as np
+        if self.muted:
+            x = np.zeros_like(x)            # micrófono silenciado: nivel 0 y la grabación queda en silencio
         if len(x):
             self.peak = max(self.peak, float(np.abs(x).max()))
             self.last_audio = time.monotonic()
@@ -144,7 +147,8 @@ class MicTest:
             self.error = "El DS4 no está conectado por Bluetooth."
             return False
         try:
-            self.mic = Ds4Mic(paths[0], self.dec.feed, self.on_status, gain=conf.mic_gain_byte(self.get_gain()))
+            self.mic = Ds4Mic(paths[0], self.dec.feed, self.on_status,
+                              gain=0 if self.muted else conf.mic_gain_byte(self.get_gain()))
             self.mic.start()
         except SystemExit as exc:
             self.error = str(exc)
@@ -182,7 +186,11 @@ class MicTest:
 
     def set_gain(self, percent):
         if self.mic:
-            self.mic.set_gain(conf.mic_gain_byte(percent))
+            self.mic.set_gain(0 if self.muted else conf.mic_gain_byte(percent))
+
+    def set_muted(self, muted):
+        self.muted = bool(muted)
+        self.set_gain(self.get_gain())
 
     def _stop_source(self):
         if self.mode == "app":
@@ -212,6 +220,8 @@ class MicTest:
             return "Apagado. Pulsa «Probar micrófono» o «Grabar».", "#555"
         if self.status is not None and not self.status & 0x40:
             return "No hay micrófono: enchufa al control unos audífonos con micrófono.", "#b00"
+        if self.muted:
+            return "Micrófono silenciado: pulsa «Activar micrófono» arriba para escucharlo.", "#b06000"
         if time.monotonic() - self.last_audio > 1.5:
             return "Esperando el audio del control…", "#555"
         via = "a través de la app" if self.mode == "app" else "directo del control"
@@ -399,7 +409,18 @@ class SettingsWindow:
         main.grid(sticky="nsew")
         main.columnconfigure(0, weight=1)
         main.rowconfigure(1, weight=1)
-        ttk.Label(main, text=controller_status(), foreground="#555").grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(main, text=controller_status(), foreground="#555").grid(row=0, column=0, columnspan=2, sticky="w")
+        # Silenciar: siempre a mano, arriba a la derecha.
+        mutes = ttk.Frame(main)
+        mutes.grid(row=0, column=2, sticky="e")
+        self.mute_audio = tk.BooleanVar(value=bool(self.cfg["silenciar_audio"]))
+        self.mute_mic = tk.BooleanVar(value=bool(self.cfg["silenciar_mic"]))
+        self.btn_mute_audio = ttk.Button(mutes, width=20, command=lambda: self.mute_audio.set(not self.mute_audio.get()))
+        self.btn_mute_audio.pack(side="left", padx=(0, 4))
+        self.btn_mute_mic = ttk.Button(mutes, width=22, command=lambda: self.mute_mic.set(not self.mute_mic.get()))
+        self.btn_mute_mic.pack(side="left")
+        for var in (self.mute_audio, self.mute_mic):
+            var.trace_add("write", lambda *_: self.refresh_mutes())
         tabs = ttk.Notebook(main)
         tabs.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
         tab_audio = ttk.Frame(tabs, padding=(8, 6))
@@ -579,6 +600,7 @@ class SettingsWindow:
         ttk.Button(btns, text="Deshacer cambios", command=self.undo).pack(side="left", padx=4)
         ttk.Button(btns, text="Cerrar", command=self.close).pack(side="left", padx=4)
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.refresh_mutes()
         self.tick()
         # Se puede agrandar, pero no achicar más de lo necesario para que se vea todo.
         root.update_idletasks()
@@ -589,7 +611,7 @@ class SettingsWindow:
         self._pending = None
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
-                    self.notif, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
+                    self.notif, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -638,6 +660,7 @@ class SettingsWindow:
         self.load_values(dict(conf.DEFAULTS, entrada=self.input.get() or conf.DEFAULTS["entrada"]))
     def collect(self):
         return {
+            **self.cfg,                      # claves sin control en la ventana (p. ej. nombre_salida)
             "modo": self.key_of(self.mode),
             "perfil_parlante": self.key_of(self.spk_preset),
             "perfil_audifonos": self.key_of(self.hp_preset),
@@ -652,6 +675,8 @@ class SettingsWindow:
             "apagado_auto": bool(self.idle_on.get()),
             "apagado_min": int(self.idle_min.get() or conf.DEFAULTS["apagado_min"]),
             "notificaciones": bool(self.notif.get()),
+            "silenciar_audio": bool(self.mute_audio.get()),
+            "silenciar_mic": bool(self.mute_mic.get()),
             "mouse_activo": bool(self.m_on.get()),
             "mouse_stick": self.stick_key(self.m_stick),
             "mouse_rueda": self.stick_key(self.m_wheel),
@@ -659,6 +684,13 @@ class SettingsWindow:
             "mouse_velocidad": int(self.m_speed.get()),
             "mouse_botones": {k: v.get() for k, v in self.m_map.items() if v.get() != "(nada)"},
         }
+
+    def refresh_mutes(self):
+        a, m = self.mute_audio.get(), self.mute_mic.get()
+        self.btn_mute_audio.config(text="🔇 Activar audio" if a else "🔊 Silenciar audio")
+        self.btn_mute_mic.config(text="🎤 Activar micrófono" if m else "🎤 Silenciar micrófono")
+        if hasattr(self, "mictest"):
+            self.mictest.set_muted(m)
 
     @staticmethod
     def stick_key(var):
@@ -716,6 +748,8 @@ class SettingsWindow:
         self.idle_on.set(bool(d["apagado_auto"]))
         self.idle_min.set(str(d["apagado_min"]))
         self.notif.set(bool(d["notificaciones"]))
+        self.mute_audio.set(bool(d["silenciar_audio"]))
+        self.mute_mic.set(bool(d["silenciar_mic"]))
         self.m_on.set(bool(d["mouse_activo"]))
         self.m_stick.set(STICKS.get(d["mouse_stick"], STICKS["derecho"]))
         self.m_wheel.set(STICKS.get(d["mouse_rueda"], STICKS["izquierdo"]))
@@ -777,10 +811,12 @@ class SettingsWindow:
             mt = conf.mtime()
             if mt != self._my_mtime and not self._pending:
                 self._my_mtime = mt
-                ext = conf.load()["mouse_activo"]
-                if ext != self.m_on.get():
-                    self.cfg["mouse_activo"] = ext
-                    self.m_on.set(ext)
+                ext_cfg = conf.load()            # cambios desde la bandeja o con PS + Options
+                for key, var in (("mouse_activo", self.m_on), ("silenciar_audio", self.mute_audio),
+                                 ("silenciar_mic", self.mute_mic)):
+                    if bool(ext_cfg[key]) != bool(var.get()):
+                        self.cfg[key] = ext_cfg[key]
+                        var.set(ext_cfg[key])
         peak, m.peak = m.peak, 0.0
         now = time.monotonic()
         level = peak if m.active else 0.0

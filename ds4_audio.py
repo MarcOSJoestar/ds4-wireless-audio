@@ -198,6 +198,7 @@ class MicLink:
         self.port = None
         self.stop = None
         self.dec = None
+        self.muted = False
 
     def _on_pcm(self, x):
         import numpy as np
@@ -205,6 +206,8 @@ class MicLink:
             self.activity[0] = time.monotonic()
 
     def _on_frame(self, fr):
+        if self.muted:                 # silenciado: no se entrega nada (la ganancia ya está en 0)
+            return
         self._send(b"F" + fr)
         if self.dec:
             self.dec.feed(fr)
@@ -315,7 +318,7 @@ def main():
         preset = presets.get(cfg["perfil_audifonos" if headphones else "perfil_parlante"]) or next(iter(presets.values()))
         args.headset = headphones
         args.mono, args.bitpool, args.report = preset["mono"], preset["bitpool"], preset["report"]
-        args.vol, args.hp_vol = int(cfg["volumen_parlante"]), int(cfg["volumen_audifonos"])
+        args.vol, args.hp_vol = ds4_config.speaker_volume(cfg), ds4_config.headphone_volume(cfg)   # 0 = silenciado
         args.gain = float(cfg["ganancia"])
         if args.loopback and cfg["entrada"]:
             args.cable = cfg["entrada"]
@@ -411,12 +414,13 @@ def main():
                     # Cambios en vivo: volumen, luz y ganancia, sin cortar el audio.
                     ctrl[8:11] = bytes(ds4_config.light_rgb(
                         new["color_audifonos" if headphones else "color_parlante"], new["brillo"]))
-                    ctrl[21] = ctrl[22] = max(0, min(79, int(new["volumen_audifonos"])))
-                    ctrl[24] = max(0, min(79, int(new["volumen_parlante"])))
+                    ctrl[21] = ctrl[22] = ds4_config.headphone_volume(new)
+                    ctrl[24] = ds4_config.speaker_volume(new)
+                    mic.muted = bool(new["silenciar_mic"])
                     send(ctrl)
                     gain_ref[0] = float(new["ganancia"])
                     if mic.on:
-                        ctrl[23] = ds4_config.mic_gain_byte(new["ganancia_mic"])
+                        ctrl[23] = ds4_config.mic_gain(new)
                         send(ctrl)
                     if (bool(new["apagado_auto"]), float(new["apagado_min"])) != (idle["on"], idle["min"]):
                         activity[0] = time.monotonic()      # el plazo cuenta desde el cambio
@@ -437,7 +441,9 @@ def main():
                 if port and not mic.on:
                     print(f"Micrófono armado (prueba de la ventana, puerto {port})")
                     ctrl[2] = 0xA1
-                    ctrl[23] = ds4_config.mic_gain_byte(ds4_config.load()["ganancia_mic"])
+                    mic_cfg = ds4_config.load()
+                    ctrl[23] = ds4_config.mic_gain(mic_cfg)
+                    mic.muted = bool(mic_cfg["silenciar_mic"])
                     send(ctrl)
                     mic.start(port)
                     next_keepalive = now + 0.5

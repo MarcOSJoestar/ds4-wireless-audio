@@ -380,6 +380,13 @@ def main():
     next_cfg_check = 0.0
     mic = MicLink(paths[0], activity)
     next_mic_check = next_keepalive = 0.0
+    # Órdenes de la ventana (vibración): UDP local, sin bloquear el bucle.
+    import socket
+    cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    cmd_sock.bind(("127.0.0.1", 0))
+    cmd_sock.setblocking(False)
+    ds4_config.write_stream_info(cmd_sock.getsockname()[1])
+    rumble_until = 0.0
     prebuffer = max(FRAMES_PER_REPORT, round(args.buffer / 1000 * RATE / FRAME_SAMPLES))
     winmm.timeBeginPeriod(1)
     t0 = time.perf_counter()
@@ -442,6 +449,19 @@ def main():
                         mic.end()
                         ctrl[2], ctrl[23] = 0xA0, 0x00
                         send(ctrl)
+            while True:                              # vibración pedida por la ventana
+                try:
+                    pkt = cmd_sock.recv(64)
+                except OSError:                      # nada pendiente
+                    break
+                if len(pkt) == 5 and pkt[:1] == b"R":
+                    ctrl[7], ctrl[6] = pkt[1], pkt[2]     # 7 = motor fuerte (izq.), 6 = suave (der.)
+                    rumble_until = now + int.from_bytes(pkt[3:5], "little") / 1000
+                    send(ctrl)
+            if rumble_until and now >= rumble_until:
+                rumble_until = 0.0
+                ctrl[6] = ctrl[7] = 0
+                send(ctrl)
             if mic.on and now >= next_keepalive:
                 next_keepalive = now + 0.5      # sin esto el control deja de mandar el micrófono
                 send(ctrl)
@@ -506,9 +526,12 @@ def main():
         pass
     finally:
         stop.set()
-        if mic.on:
+        ds4_config.clear_stream_info()
+        cmd_sock.close()
+        if mic.on or ctrl[6] or ctrl[7]:
             mic.end()
             ctrl[2], ctrl[23] = 0xA0, 0x00
+            ctrl[6] = ctrl[7] = 0
             send(ctrl)
         winmm.timeEndPeriod(1)
         proc.kill()

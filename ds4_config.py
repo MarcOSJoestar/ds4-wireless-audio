@@ -47,6 +47,42 @@ MIC_REQUEST_TTL = 3.0
 STREAM_MUTEX = "Local\\DS4WirelessAudioStream"     # existe mientras ds4_audio.py está enviando
 
 
+# Órdenes al envío en curso (vibración): el envío escucha en un puerto UDP y lo anota aquí.
+STREAM_INFO_PATH = os.path.join(CONFIG_DIR, "envio.json")
+
+
+def write_stream_info(port):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    tmp = STREAM_INFO_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"puerto_comandos": port, "pid": os.getpid()}, f)
+    os.replace(tmp, STREAM_INFO_PATH)
+
+
+def clear_stream_info():
+    try:
+        os.remove(STREAM_INFO_PATH)
+    except OSError:
+        pass
+
+
+def stream_command_port():
+    """Puerto de órdenes del envío, o None si el envío no está corriendo."""
+    if not stream_running():
+        return None
+    try:
+        with open(STREAM_INFO_PATH, encoding="utf-8") as f:
+            return int(json.load(f)["puerto_comandos"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def rumble_packet(strong, weak, ms):
+    """Orden de vibración: motor fuerte (izq.) y suave (der.) 0-255, durante `ms` milisegundos."""
+    return b"R" + bytes([max(0, min(255, int(strong))), max(0, min(255, int(weak)))]) + \
+        max(0, min(65535, int(ms))).to_bytes(2, "little")
+
+
 def mic_gain_byte(percent):
     return round(max(0, min(100, percent)) * 0x40 / 100)
 

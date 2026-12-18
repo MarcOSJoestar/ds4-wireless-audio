@@ -60,6 +60,9 @@ def controller_status():
         return "Estado del DS4 desconocido"
 
 
+PAD_W, PAD_H = 440, 210
+OFF, EDGE = "#d6d6d6", "#9a9a9a"
+FACE_COLORS = {"triangulo": "#2bb673", "circulo": "#e5484d", "equis": "#3b82f6", "cuadrado": "#d36ac2"}
 REC_MAX_S = 60
 METER_W = 220
 METER_MIN_DB = -60
@@ -264,6 +267,148 @@ class MicTest:
             self.playing = None
 
 
+BUTTONS = ("cuadrado", "equis", "circulo", "triangulo", "L1", "R1", "L2b", "R2b", "share", "options", "L3", "R3",
+           "PS", "panel")
+DPAD = {0: "arriba", 1: "arriba derecha", 2: "derecha", 3: "abajo derecha", 4: "abajo", 5: "abajo izquierda",
+        6: "izquierda", 7: "arriba izquierda"}
+
+
+def parse_state(raw):
+    """Estado del control desde un reporte de entrada (0x01 básico o 0x11-0x19 completo por Bluetooth)."""
+    if raw[0] == 0x01:
+        o = 1
+    elif 0x11 <= raw[0] <= 0x19 and raw[1] & 0x80:
+        o = 3
+    else:
+        return None
+    b5, b6, b7 = raw[o + 4], raw[o + 5], raw[o + 6]
+    pressed = set()
+    for i, name in enumerate(("cuadrado", "equis", "circulo", "triangulo")):
+        if b5 & (0x10 << i):
+            pressed.add(name)
+    for i, name in enumerate(("L1", "R1", "L2b", "R2b", "share", "options", "L3", "R3")):
+        if b6 & (1 << i):
+            pressed.add(name)
+    if b7 & 0x01:
+        pressed.add("PS")
+    if b7 & 0x02:
+        pressed.add("panel")
+    dpad = DPAD.get(b5 & 0x0F)
+    if dpad:
+        pressed.update(dpad.split())
+    st = {"lx": raw[o], "ly": raw[o + 1], "rx": raw[o + 2], "ry": raw[o + 3], "l2": raw[o + 7], "r2": raw[o + 8],
+          "botones": pressed, "estado": raw[o + 29] if o == 3 else None}
+    return st
+
+
+class ControllerTest:
+    """Lee botones/sticks del DS4 (leer no molesta al envío) y hace vibrar el control.
+
+    Si el envío de audio está corriendo, la vibración se le pide a él (UDP); si no, la ventana
+    escribe el reporte de control por su cuenta."""
+
+    def __init__(self, mictest):
+        self.mictest = mictest
+        self.state = None
+        self.stop = None
+        self.error = None
+        self.h_w = None
+        self.direct_ctrl = None
+        import socket
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    def start(self):
+        if self.stop:
+            return
+        from probe_ds4 import find_ds4_path
+        paths = find_ds4_path()
+        if not paths:
+            self.error = "El DS4 no está conectado por Bluetooth."
+            return
+        self.error = None
+        self.path = paths[0]
+        self.stop = threading.Event()
+        threading.Thread(target=self._read, args=(self.stop,), daemon=True).start()
+
+    def _read(self, stop):
+        import ctypes
+        from ctypes import wintypes
+        from ds4_audio import enable_full_mode
+        from probe_ds4 import FILE_SHARE_RW, GENERIC_READ, GENERIC_WRITE, INVALID, OPEN_EXISTING, k32
+        h = k32.CreateFileW(self.path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
+        if h == INVALID:
+            self.error = "No se pudo abrir el control."
+            self.stop = None
+            return
+        if not conf.stream_running():
+            enable_full_mode(h)          # sin el envío, el control puede estar en modo básico
+        buf = ctypes.create_string_buffer(547)
+        n = wintypes.DWORD()
+        try:
+            while not stop.is_set():
+                if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
+                    self.error = "Se perdió la conexión con el control."
+                    self.state = None
+                    break
+                st = parse_state(buf.raw[:n.value])
+                if st:
+                    self.state = st
+        finally:
+            k32.CloseHandle(h)
+
+    def end(self):
+        if self.stop:
+            self.stop.set()
+        self.stop = None
+        self.rumble(0, 0, 0)
+        self._close_direct()
+
+    def rumble(self, strong, weak, ms):
+        """Vibración: motor fuerte (izquierdo) y suave (derecho), 0-255, durante `ms`."""
+        port = conf.stream_command_port()
+        if port:
+            self._close_direct()
+            try:
+                self.sock.sendto(conf.rumble_packet(strong, weak, ms), ("127.0.0.1", port))
+            except OSError:
+                pass
+            return
+        mic = self.mictest.mic            # prueba de micrófono directa: usar su reporte (lleva 0xA1)
+        if mic:
+            mic.ctrl[7], mic.ctrl[6] = int(strong), int(weak)
+            mic._send_ctrl()
+            return
+        self._send_direct(strong, weak)
+
+    def _send_direct(self, strong, weak):
+        import ctypes
+        from ctypes import wintypes
+        from ds4_audio import open_ds4
+        from probe_ds4 import find_ds4_path, k32
+        from tone_test import control_block, with_crc
+        if self.h_w is None:
+            if not strong and not weak:
+                return
+            paths = find_ds4_path()
+            if not paths:
+                return
+            try:
+                self.h_w = open_ds4(paths[0])
+            except SystemExit:
+                return
+            self.direct_ctrl = control_block(0x40, (0x00, 0x00, 0x20))   # luz azul tenue, como sin el programa
+        self.direct_ctrl[7], self.direct_ctrl[6] = int(strong), int(weak)
+        data = with_crc(self.direct_ctrl)
+        k32.WriteFile(self.h_w, data, len(data), ctypes.byref(wintypes.DWORD()), None)
+
+    def _close_direct(self):
+        if self.h_w is not None:
+            from probe_ds4 import k32
+            self._send_direct(0, 0)
+            k32.CloseHandle(self.h_w)
+            self.h_w = None
+
+
 def socket_timeout():
     import socket
     return socket.timeout
@@ -291,11 +436,14 @@ class SettingsWindow:
         tab_audio = ttk.Frame(tabs, padding=(8, 6))
         tab_mic = ttk.Frame(tabs, padding=(8, 6))
         tab_gen = ttk.Frame(tabs, padding=(8, 6))
+        tab_ctl = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_audio, text="  Audio  ")
         tabs.add(tab_mic, text="  Micrófono  ")
+        tabs.add(tab_ctl, text="  Control  ")
         tabs.add(tab_gen, text="  General  ")
-        for t in (tab_audio, tab_mic, tab_gen):
+        for t in (tab_audio, tab_mic, tab_ctl, tab_gen):
             t.columnconfigure(0, weight=1)
+        self.tabs, self.tab_ctl = tabs, tab_ctl
 
         # Salida
         out = ttk.LabelFrame(tab_audio, text="Salida de audio", padding=(10, 6))
@@ -390,6 +538,29 @@ class SettingsWindow:
         self.meter_level = self.meter_hold = 0.0
         self.meter_hold_t = 0.0
         self.mic_gain.trace_add("write", lambda *_: self.mictest.set_gain(int(self.mic_gain.get())))
+
+        # Prueba del control
+        ctl = ttk.LabelFrame(tab_ctl, text="Prueba del control", padding=(10, 6))
+        ctl.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        self.pad = tk.Canvas(ctl, width=PAD_W, height=PAD_H, bg="#f4f4f4", highlightthickness=0)
+        self.pad.grid(row=0, column=0, columnspan=3, pady=(0, 4))
+        self.draw_pad()
+        self.vib_on = tk.BooleanVar(value=True)
+        ttk.Checkbutton(ctl, text="Vibrar al presionar un botón (L2 = motor fuerte, R2 = suave, según cuánto aprietes)",
+                        variable=self.vib_on).grid(row=1, column=0, columnspan=3, sticky="w")
+        vb = ttk.Frame(ctl)
+        vb.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Button(vb, text="Vibración fuerte", command=lambda: self.manual_rumble(255, 0)).pack(side="left", padx=(0, 4))
+        ttk.Button(vb, text="Vibración suave", command=lambda: self.manual_rumble(0, 255)).pack(side="left", padx=4)
+        ttk.Button(vb, text="Las dos", command=lambda: self.manual_rumble(255, 255)).pack(side="left", padx=4)
+        self.ctl_note = ttk.Label(ctl, text="", wraplength=440)
+        self.ctl_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.ctltest = ControllerTest(self.mictest)
+        self.prev_buttons = set()
+        self.pulse_until = self.manual_until = 0.0
+        self.manual = (0, 0)
+        self.last_rumble, self.last_rumble_t = (0, 0), 0.0
+        tabs.bind("<<NotebookTabChanged>>", lambda e: self.on_tab())
 
         # Botones
         self.note = ttk.Label(main, text="Los cambios se aplican al instante.", foreground="#555")
@@ -600,7 +771,116 @@ class SettingsWindow:
             self.rec_time.config(text=f"Grabado {int(b) // 60}:{int(b) % 60:02d}")
         text, color = m.state_text()
         self.mic_note.config(text=text, foreground=color)
+        self.controller_tick()
         self.root.after(40, self.tick)
+
+    # Prueba del control
+    def draw_pad(self):
+        c, it = self.pad, {}
+        body = "#e8e8e8"
+        c.create_oval(20, 60, 150, 205, fill=body, outline="")
+        c.create_oval(290, 60, 420, 205, fill=body, outline="")
+        c.create_rectangle(80, 40, 360, 160, fill=body, outline="")
+
+        def box(name, x0, y0, x1, y1, label=None):
+            it[name] = c.create_rectangle(x0, y0, x1, y1, fill=OFF, outline=EDGE)
+            if label:
+                c.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, font=("Segoe UI", 7))
+
+        for side, x in (("L", 70), ("R", 330)):          # gatillos (barra) y bumpers
+            c.create_rectangle(x, 4, x + 40, 22, fill=OFF, outline=EDGE)
+            it[side + "2bar"] = c.create_rectangle(x, 4, x, 22, fill="#f59e0b", width=0, state="hidden")
+            c.create_text(x + 20, 13, text=side + "2", font=("Segoe UI", 7))
+            box(side + "1", x, 26, x + 40, 36, side + "1")
+        for name, (x0, y0) in {"arriba": (97, 66), "abajo": (97, 98), "izquierda": (81, 82),
+                               "derecha": (113, 82)}.items():
+            box(name, x0, y0, x0 + 16, y0 + 16)
+        for name, (x, y, sym) in {"triangulo": (335, 68, "△"), "equis": (335, 112, "✕"), "cuadrado": (313, 90, "□"),
+                                  "circulo": (357, 90, "○")}.items():
+            it[name] = c.create_oval(x - 10, y - 10, x + 10, y + 10, fill=OFF, outline=EDGE)
+            c.create_text(x, y, text=sym, font=("Segoe UI", 9, "bold"))
+        box("share", 148, 50, 166, 60)
+        c.create_text(157, 42, text="Share", font=("Segoe UI", 7))
+        box("options", 274, 50, 292, 60)
+        c.create_text(283, 42, text="Options", font=("Segoe UI", 7))
+        box("panel", 176, 44, 264, 100, "panel táctil")
+        it["PS"] = c.create_oval(212, 118, 228, 134, fill=OFF, outline=EDGE)
+        c.create_text(220, 142, text="PS", font=("Segoe UI", 7))
+        for name, cx in (("L3", 165), ("R3", 275)):
+            it[name] = c.create_oval(cx - 24, 150 - 24, cx + 24, 150 + 24, fill=OFF, outline=EDGE)
+            it[name + "dot"] = c.create_oval(cx - 8, 142, cx + 8, 158, fill="#555", outline="")
+        self.pad_items = it
+
+    def update_pad(self, st):
+        c, it = self.pad, self.pad_items
+        pressed = st["botones"] if st else set()
+        for name in ("arriba", "abajo", "izquierda", "derecha", "L1", "R1", "share", "options", "panel", "PS",
+                     "triangulo", "circulo", "equis", "cuadrado"):
+            on = FACE_COLORS.get(name, "#f59e0b")
+            c.itemconfig(it[name], fill=on if name in pressed else OFF)
+        for side, x in (("L", 70), ("R", 330)):
+            v = st[side.lower() + "2"] if st else 0
+            c.coords(it[side + "2bar"], x, 4, x + 40 * v / 255, 22)
+            c.itemconfig(it[side + "2bar"], state="normal" if v > 2 else "hidden")
+        for name, cx, kx, ky in (("L3", 165, "lx", "ly"), ("R3", 275, "rx", "ry")):
+            c.itemconfig(it[name], fill="#f59e0b" if name in pressed else OFF)
+            dx = (st[kx] - 128) / 128 * 16 if st else 0
+            dy = (st[ky] - 128) / 128 * 16 if st else 0
+            c.coords(it[name + "dot"], cx + dx - 8, 150 + dy - 8, cx + dx + 8, 150 + dy + 8)
+
+    def on_tab(self):
+        if self.tabs.select() == str(self.tab_ctl):
+            self.ctltest.start()
+        else:
+            self.ctltest.end()
+            self.last_rumble = (0, 0)
+
+    def manual_rumble(self, strong, weak):
+        if not self.ctltest.stop:
+            self.ctltest.start()
+        self.manual, self.manual_until = (strong, weak), time.monotonic() + 0.7
+
+    def controller_tick(self):
+        c = self.ctltest
+        if not c.stop and not self.manual_until:
+            if c.error:
+                self.ctl_note.config(text=c.error, foreground="#b00")
+            return
+        now = time.monotonic()
+        st = c.state
+        self.update_pad(st)
+        desired = (0, 0)
+        if st and self.vib_on.get():
+            if st["botones"] - self.prev_buttons:
+                self.pulse_until = now + 0.18
+            if now < self.pulse_until:
+                desired = (0xB0, 0xB0)
+            if st["l2"] > 10 or st["r2"] > 10:
+                desired = (max(desired[0], st["l2"]), max(desired[1], st["r2"]))
+        self.prev_buttons = st["botones"] if st else set()
+        if now < self.manual_until:
+            desired = self.manual
+        elif self.manual_until:
+            self.manual_until = 0.0
+        if desired != self.last_rumble or (desired != (0, 0) and now - self.last_rumble_t > 0.15):
+            c.rumble(desired[0], desired[1], 300 if desired != (0, 0) else 0)
+            self.last_rumble, self.last_rumble_t = desired, now
+        if c.error:
+            self.ctl_note.config(text=c.error, foreground="#b00")
+        elif st is None:
+            self.ctl_note.config(text="Esperando datos del control…", foreground="#555")
+        else:
+            s = st["estado"]
+            parts = ["Presiona botones, mueve los sticks y aprieta L2/R2."]
+            if s is not None:
+                level = s & 0x0F
+                pct = min(100, level * 10) if s & 0x10 else min(100, level * 10 + 5)
+                parts.append(f"Batería:\u00a0~{pct}\u00a0%{' (cargando)' if s & 0x10 else ''}.")
+                parts.append("Audífonos: " + ("sí" if s & 0x20 else "no") + ("; micrófono: sí" if s & 0x40 else "") + ".")
+            pressed = sorted(st["botones"])
+            if pressed:
+                parts.append("Presionado: " + ", ".join(pressed))
+            self.ctl_note.config(text="  ".join(parts), foreground="#555")
 
     def power_off_now(self):
         if not messagebox.askyesno("DS4 Wireless Audio", "¿Apagar el control ahora?\n"
@@ -615,6 +895,7 @@ class SettingsWindow:
             self.note.config(text="No se pudo apagar el control (¿está conectado por Bluetooth?).", foreground="#b00")
 
     def close(self):
+        self.ctltest.end()
         self.mictest.stop_playback()
         self.mictest.stop()
         self.root.destroy()

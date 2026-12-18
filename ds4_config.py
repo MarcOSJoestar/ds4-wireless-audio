@@ -63,12 +63,21 @@ STREAM_MUTEX = "Local\\DS4WirelessAudioStream"     # existe mientras ds4_audio.p
 STREAM_INFO_PATH = os.path.join(CONFIG_DIR, "envio.json")
 
 
-def write_stream_info(port):
+def write_stream_info(port, output=None):
     os.makedirs(CONFIG_DIR, exist_ok=True)
     tmp = STREAM_INFO_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"puerto_comandos": port, "pid": os.getpid()}, f)
+        json.dump({"puerto_comandos": port, "pid": os.getpid(), "salida": output}, f)
     os.replace(tmp, STREAM_INFO_PATH)
+
+
+def stream_info():
+    """Lo que publicó el envío en curso ({puerto_comandos, pid, salida}), o None."""
+    try:
+        with open(STREAM_INFO_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
 
 
 def clear_stream_info():

@@ -388,7 +388,7 @@ def main():
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     cmd_sock.bind(("127.0.0.1", 0))
     cmd_sock.setblocking(False)
-    ds4_config.write_stream_info(cmd_sock.getsockname()[1])
+    ds4_config.write_stream_info(cmd_sock.getsockname()[1], "audifonos" if headphones else "parlante")
     rumble_until = 0.0
     prebuffer = max(FRAMES_PER_REPORT, round(args.buffer / 1000 * RATE / FRAME_SAMPLES))
     winmm.timeBeginPeriod(1)

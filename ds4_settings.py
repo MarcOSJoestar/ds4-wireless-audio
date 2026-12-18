@@ -479,7 +479,7 @@ class SettingsWindow:
         ttk.Checkbutton(gen, text=f"Mostrar el cable en Windows como «{self.cfg['nombre_salida']} (DualShock 4)»",
                         variable=self.rename).grid(row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
-        ttk.Checkbutton(gen, text="Mostrar avisos (DS4 detectado, desconectado, apagado, modo mouse)",
+        ttk.Checkbutton(gen, text="Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, modo mouse)",
                         variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         # Apagado automático

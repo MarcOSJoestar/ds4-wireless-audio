@@ -77,6 +77,8 @@ class Supervisor:
         self.status = "Esperando el DS4..."
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
+        self.audio_kind = None      # "parlante" / "audifonos" ya avisado
+        self.detected_at = 0.0      # recién conectado: falta el aviso
 
     def notify(self, message):
         """Aviso de Windows junto al reloj (si está activado en la configuración)."""
@@ -91,10 +93,28 @@ class Supervisor:
         if present == self.was_present:
             return
         first, self.was_present = self.was_present is None, present
+        self.audio_kind = None
         if present:
-            self.notify("DS4 detectado: el sonido de Windows sale por el control.")
+            self.detected_at = time.time()    # el aviso sale junto con el del audio (uno tapa al otro)
         elif not first and not self.off_until_gone:
+            self.detected_at = 0.0
             self.notify("DS4 desconectado. Esperando a que vuelva a conectarse.")
+
+    def check_audio(self, running):
+        """Avisar por dónde sale el audio cuando empieza o cambia (no en cada reinicio del envío)."""
+        info = ds4_config.stream_info() if running else None
+        kind = info.get("salida") if info and info.get("pid") == self.proc.pid else None
+        if kind and kind != self.audio_kind:
+            self.audio_kind = kind
+            where = "los audífonos" if kind == "audifonos" else "el parlante"
+            msg = f"El sonido de Windows sale por {where} del DS4."
+            if ds4_config.load()["silenciar_audio"]:
+                msg += " (El audio está silenciado.)"
+            self.notify(("DS4 detectado: " + msg[0].lower() + msg[1:]) if self.detected_at else msg)
+            self.detected_at = 0.0
+        elif self.detected_at and time.time() - self.detected_at > 10:
+            self.detected_at = 0.0            # el audio no arrancó: al menos avisar que está conectado
+            self.notify("DS4 detectado.")
 
     def toggle(self, key):
         """Silenciar/activar audio o micrófono (el envío lo aplica en vivo al leer la configuración)."""
@@ -180,6 +200,7 @@ class Supervisor:
                 self.set_state(False, "Esperando el DS4...")
             present = bool(find_ds4_path())
             self.presence_changed(present)
+            self.check_audio(self.proc is not None and self.proc.poll() is None)
             if self.off_until_gone and (not present or time.time() > self.off_until_gone):
                 self.off_until_gone = 0.0     # ya se fue (o pasó el plazo): al volver a encenderlo, arrancar
                 if not present:

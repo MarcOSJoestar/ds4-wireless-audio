@@ -37,7 +37,8 @@ DEFAULTS = {
     "ganancia_mic": 50,          # % de la ganancia máxima del micrófono del DS4 (100 % satura la voz)
     "silenciar_audio": False,    # volumen del parlante y audífonos a 0 (en el control)
     "silenciar_mic": False,      # micrófono con ganancia 0 y sin entregar audio
-    "overlay": True,             # cartel semitransparente en pantalla mientras algo está silenciado
+    "idioma": "auto",            # "auto" = el de Windows; o es, en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr
+    "overlay": True,            # cartel semitransparente en pantalla mientras algo está silenciado
     "overlay_posicion": "arriba_derecha",
     "notificaciones": True,     # avisos de Windows: DS4 detectado / desconectado / apagado / audio
     "renombrar_salida": True,    # mostrar el cable en Windows como «Audífonos Wireless DS4 (DualShock 4)»

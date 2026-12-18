@@ -12,6 +12,7 @@ import threading
 import time
 
 import ds4_config as conf
+from ds4_i18n import t
 
 POSITIONS = ("arriba_derecha", "arriba_izquierda", "abajo_derecha", "abajo_izquierda")
 GWL_EXSTYLE = -20
@@ -52,8 +53,9 @@ class Overlay:
 
         def lines(cfg, prev):
             out, unmuted = [], []
-            for key, on_text, off_text in (("silenciar_mic", "🎤  Micrófono silenciado", "🎤  Micrófono activado"),
-                                           ("silenciar_audio", "🔇  Audio silenciado", "🔊  Audio activado")):
+            for key, on_text, off_text in (
+                    ("silenciar_mic", "🎤  " + t("Micrófono silenciado"), "🎤  " + t("Micrófono activado")),
+                    ("silenciar_audio", "🔇  " + t("Audio silenciado"), "🔊  " + t("Audio activado"))):
                 if cfg.get(key):
                     out.append(on_text)
                 elif prev is not None and prev.get(key):

@@ -104,7 +104,8 @@ def restore():
 def apply(cfg):
     """Según la configuración: renombrar o volver al nombre original."""
     if cfg.get("renombrar_salida", True):
-        return rename(cfg.get("nombre_salida") or ds4_config.DEFAULTS["nombre_salida"])
+        from ds4_i18n import t
+        return rename(t(cfg.get("nombre_salida") or ds4_config.DEFAULTS["nombre_salida"]))
     return restore()
 
 

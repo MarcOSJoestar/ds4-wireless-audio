@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import colorchooser, messagebox, ttk
 
 import ds4_config as conf
+from ds4_i18n import LANGS, t, windows_language
 from ds4_mic import MIC_RATE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,9 +56,9 @@ def audio_inputs():
 def controller_status():
     try:
         from probe_ds4 import find_ds4_path
-        return "DS4 conectado por Bluetooth" if find_ds4_path() else "DS4 no conectado"
+        return t("DS4 conectado por Bluetooth") if find_ds4_path() else t("DS4 no conectado")
     except Exception:  # noqa: BLE001
-        return "Estado del DS4 desconocido"
+        return t("Estado del DS4 desconocido")
 
 
 PAD_W, PAD_H = 440, 210
@@ -118,7 +119,7 @@ class MicTest:
         try:
             self.dec = MicDecoder(self.on_pcm)
         except (OSError, SystemExit) as exc:
-            self.error = f"No se pudo iniciar el decodificador: {exc}"
+            self.error = t("No se pudo iniciar el decodificador: {e}", e=exc)
             return False
         if conf.stream_running():
             self._start_app()
@@ -144,7 +145,7 @@ class MicTest:
         from probe_ds4 import find_ds4_path
         paths = find_ds4_path()
         if not paths:
-            self.error = "El DS4 no está conectado por Bluetooth."
+            self.error = t("El DS4 no está conectado por Bluetooth.")
             return False
         try:
             self.mic = Ds4Mic(paths[0], self.dec.feed, self.on_status,
@@ -217,15 +218,15 @@ class MicTest:
         if self.error:
             return self.error, "#b00"
         if not self.active:
-            return "Apagado. Pulsa «Probar micrófono» o «Grabar».", "#555"
+            return t("Apagado. Pulsa «Probar micrófono» o «Grabar»."), "#555"
         if self.status is not None and not self.status & 0x40:
-            return "No hay micrófono: enchufa al control unos audífonos con micrófono.", "#b00"
+            return t("No hay micrófono: enchufa al control unos audífonos con micrófono."), "#b00"
         if self.muted:
-            return "Micrófono silenciado: pulsa «Activar micrófono» arriba para escucharlo.", "#b06000"
+            return t("Micrófono silenciado: pulsa «Activar micrófono» arriba para escucharlo."), "#b06000"
         if time.monotonic() - self.last_audio > 1.5:
-            return "Esperando el audio del control…", "#555"
-        via = "a través de la app" if self.mode == "app" else "directo del control"
-        return f"Escuchando el micrófono ({via}). Habla para ver la barra.", "#2a7"
+            return t("Esperando el audio del control…"), "#555"
+        via = t("a través de la app") if self.mode == "app" else t("directo del control")
+        return t("Escuchando el micrófono ({via}). Habla para ver la barra.", via=via), "#2a7"
 
     # Grabación
     def start_recording(self):
@@ -263,7 +264,7 @@ class MicTest:
                         p.play(take[i:i + step])
                         self.play_pos = min(len(take), i + step)
             except Exception as exc:  # noqa: BLE001 - se muestra en la ventana
-                self.error = f"No se pudo reproducir: {exc}"
+                self.error = t("No se pudo reproducir: {e}", e=exc)
             finally:
                 if self.playing is stop:
                     self.playing = None
@@ -281,6 +282,11 @@ from ds4_input import ACTIONS, BUTTON_NAMES, DEFAULT_MAP, STICKS, parse_state  #
 
 OVERLAY_POS = {"arriba_derecha": "arriba a la derecha", "arriba_izquierda": "arriba a la izquierda",
                "abajo_derecha": "abajo a la derecha", "abajo_izquierda": "abajo a la izquierda"}
+
+
+def translated(options):
+    """{clave: texto} -> {clave: texto traducido} (lo que se muestra en las listas)."""
+    return {k: t(v) for k, v in options.items()}
 
 
 class ControllerTest:
@@ -305,7 +311,7 @@ class ControllerTest:
         from probe_ds4 import find_ds4_path
         paths = find_ds4_path()
         if not paths:
-            self.error = "El DS4 no está conectado por Bluetooth."
+            self.error = t("El DS4 no está conectado por Bluetooth.")
             return
         self.error = None
         self.path = paths[0]
@@ -319,7 +325,7 @@ class ControllerTest:
         from probe_ds4 import FILE_SHARE_RW, GENERIC_READ, GENERIC_WRITE, INVALID, OPEN_EXISTING, k32
         h = k32.CreateFileW(self.path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
         if h == INVALID:
-            self.error = "No se pudo abrir el control."
+            self.error = t("No se pudo abrir el control.")
             self.stop = None
             return
         if not conf.stream_running():
@@ -329,7 +335,7 @@ class ControllerTest:
         try:
             while not stop.is_set():
                 if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
-                    self.error = "Se perdió la conexión con el control."
+                    self.error = t("Se perdió la conexión con el control.")
                     self.state = None
                     break
                 st = parse_state(buf.raw[:n.value])
@@ -400,7 +406,7 @@ class SettingsWindow:
     def __init__(self, root):
         self.root = root
         self.cfg = conf.load()
-        root.title("DS4 Wireless Audio: configuración")
+        root.title(t("DS4 Wireless Audio: configuración"))
         style = ttk.Style(root)
         if "vista" in style.theme_names():
             style.theme_use("vista")
@@ -431,95 +437,108 @@ class SettingsWindow:
         tab_gen = ttk.Frame(tabs, padding=(8, 6))
         tab_ctl = ttk.Frame(tabs, padding=(8, 6))
         tab_mouse = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_audio, text="  Audio  ")
-        tabs.add(tab_mic, text="  Micrófono  ")
-        tabs.add(tab_ctl, text="  Control  ")
-        tabs.add(tab_mouse, text="  Mouse y teclas  ")
-        tabs.add(tab_gen, text="  General  ")
-        for t in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_gen):
-            t.columnconfigure(0, weight=1)
+        tabs.add(tab_audio, text="  " + t("Audio") + "  ")
+        tabs.add(tab_mic, text="  " + t("Micrófono") + "  ")
+        tabs.add(tab_ctl, text="  " + t("Control") + "  ")
+        tabs.add(tab_mouse, text="  " + t("Mouse y teclas") + "  ")
+        tabs.add(tab_gen, text="  " + t("General") + "  ")
+        for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_gen):
+            tab.columnconfigure(0, weight=1)
         self.tabs, self.tab_ctl = tabs, tab_ctl
 
         # Salida
-        out = ttk.LabelFrame(tab_audio, text="Salida de audio", padding=(10, 6))
+        out = ttk.LabelFrame(tab_audio, text=t("Salida de audio"), padding=(10, 6))
         out.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 4))
-        self.mode = self.combo(out, 0, "Usar:", conf.MODES, self.cfg["modo"])
+        self.mode = self.combo(out, 0, t("Usar:"), conf.MODES, self.cfg["modo"])
 
         # Parlante
-        spk = ttk.LabelFrame(tab_audio, text="Parlante del control", padding=(10, 6))
+        spk = ttk.LabelFrame(tab_audio, text=t("Parlante del control"), padding=(10, 6))
         spk.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
-        self.spk_preset = self.combo(spk, 0, "Calidad:",
+        self.spk_preset = self.combo(spk, 0, t("Calidad:"),
                                      {k: v["nombre"] for k, v in conf.SPEAKER_PRESETS.items()},
                                      self.cfg["perfil_parlante"])
-        self.spk_vol = self.scale(spk, 1, "Volumen:", 0, 79, self.cfg["volumen_parlante"])
-        self.spk_color = self.color(spk, 2, "Color de la luz:", self.cfg["color_parlante"])
+        self.spk_vol = self.scale(spk, 1, t("Volumen:"), 0, 79, self.cfg["volumen_parlante"])
+        self.spk_color = self.color(spk, 2, t("Color de la luz:"), self.cfg["color_parlante"])
 
         # Audífonos
-        hp = ttk.LabelFrame(tab_audio, text="Audífonos (jack del control)", padding=(10, 6))
+        hp = ttk.LabelFrame(tab_audio, text=t("Audífonos (jack del control)"), padding=(10, 6))
         hp.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
-        self.hp_preset = self.combo(hp, 0, "Calidad:",
+        self.hp_preset = self.combo(hp, 0, t("Calidad:"),
                                     {k: v["nombre"] for k, v in conf.HEADPHONE_PRESETS.items()},
                                     self.cfg["perfil_audifonos"])
-        self.hp_vol = self.scale(hp, 1, "Volumen:", 0, 79, self.cfg["volumen_audifonos"])
-        self.hp_color = self.color(hp, 2, "Color de la luz:", self.cfg["color_audifonos"])
+        self.hp_vol = self.scale(hp, 1, t("Volumen:"), 0, 79, self.cfg["volumen_audifonos"])
+        self.hp_color = self.color(hp, 2, t("Color de la luz:"), self.cfg["color_audifonos"])
 
         # General
-        gen = ttk.LabelFrame(tab_gen, text="General", padding=(10, 6))
+        gen = ttk.LabelFrame(tab_gen, text=t("General"), padding=(10, 6))
         gen.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
-        self.gain = self.scale(gen, 0, "Ganancia (menos = menos saturación):", 30, 100,
+        self.gain = self.scale(gen, 0, t("Ganancia (menos = menos saturación):"), 30, 100,
                                round(self.cfg["ganancia"] * 100), suffix=" %")
-        self.bright = self.scale(gen, 1, "Brillo de la luz (0 = apagada):", 0, 100, self.cfg["brillo"], suffix=" %")
+        self.bright = self.scale(gen, 1, t("Brillo de la luz (0 = apagada):"), 0, 100, self.cfg["brillo"], suffix=" %")
         inputs = audio_inputs()
         current = next((n for n in inputs if self.cfg["entrada"].lower() in n.lower()), self.cfg["entrada"])
-        ttk.Label(gen, text="Capturar audio de:").grid(row=2, column=0, sticky="w", pady=3)
+        ttk.Label(gen, text=t("Capturar audio de:")).grid(row=2, column=0, sticky="w", pady=3)
         self.input = tk.StringVar(value=current)
         ttk.Combobox(gen, textvariable=self.input, values=inputs, width=42, state="readonly" if inputs else "normal"
                      ).grid(row=2, column=1, columnspan=2, sticky="w", pady=3)
         self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
-        ttk.Checkbutton(gen, text="Iniciar con Windows", variable=self.startup).grid(row=3, column=0, columnspan=3,
+        ttk.Checkbutton(gen, text=t("Iniciar con Windows"), variable=self.startup).grid(row=3, column=0, columnspan=3,
                                                                                     sticky="w", pady=(6, 0))
         self.rename = tk.BooleanVar(value=bool(self.cfg["renombrar_salida"]))
-        ttk.Checkbutton(gen, text=f"Mostrar el cable en Windows como «{self.cfg['nombre_salida']} (DualShock 4)»",
+        ttk.Checkbutton(gen, text=t("Mostrar el cable en Windows como «{nombre}»",
+                                                  nombre=t(self.cfg["nombre_salida"]) + " (DualShock 4)"),
                         variable=self.rename).grid(row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
         ovf = ttk.Frame(gen)
         ovf.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.overlay = tk.BooleanVar(value=bool(self.cfg["overlay"]))
-        ttk.Checkbutton(ovf, text="Cartel en pantalla al silenciar, en la esquina:",
+        ttk.Checkbutton(ovf, text=t("Cartel en pantalla al silenciar, en la esquina:"),
                         variable=self.overlay).pack(side="left")
-        self.overlay_pos = tk.StringVar(value=OVERLAY_POS.get(self.cfg["overlay_posicion"], "arriba a la derecha"))
-        ttk.Combobox(ovf, textvariable=self.overlay_pos, values=list(OVERLAY_POS.values()), state="readonly",
+        self.overlay_opts = translated(OVERLAY_POS)
+        self.overlay_pos = tk.StringVar(value=self.overlay_opts.get(self.cfg["overlay_posicion"],
+                                                                    self.overlay_opts["arriba_derecha"]))
+        ttk.Combobox(ovf, textvariable=self.overlay_pos, values=list(self.overlay_opts.values()), state="readonly",
                      width=20).pack(side="left", padx=(6, 0))
-        ttk.Label(gen, text="Atajos del control:  PS + L1 = micrófono,  PS + R1 = audio,  PS + Options = mouse y teclas",
+        ttk.Label(gen, text=t("Atajos del control:  PS + L1 = micrófono,  PS + R1 = audio,  PS + Options = mouse y teclas"),
                   foreground="#555").grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        lf = ttk.Frame(gen)
+        lf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Label(lf, text=t("Idioma:")).pack(side="left")
+        self.langs = {k: v for k, v in LANGS.items() if k != "auto"}
+        self.langs = {"auto": t("Automático (el de Windows: {idioma})", idioma=LANGS[windows_language()]),
+                      **self.langs}
+        self.lang = tk.StringVar(value=self.langs.get(self.cfg.get("idioma", "auto"), self.langs["auto"]))
+        ttk.Combobox(lf, textvariable=self.lang, values=list(self.langs.values()), state="readonly", width=30,
+                     height=16).pack(side="left", padx=(6, 0))
+        self.lang.trace_add("write", lambda *_: self.change_language())
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
-        ttk.Checkbutton(gen, text="Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, modo mouse)",
+        ttk.Checkbutton(gen, text=t("Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, modo mouse)"),
                         variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         # Apagado automático
-        pw = ttk.LabelFrame(tab_gen, text="Apagado del control", padding=(10, 6))
+        pw = ttk.LabelFrame(tab_gen, text=t("Apagado del control"), padding=(10, 6))
         pw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
         row = ttk.Frame(pw)
         row.grid(row=0, column=0, columnspan=3, sticky="w")
         self.idle_on = tk.BooleanVar(value=bool(self.cfg["apagado_auto"]))
-        ttk.Checkbutton(row, text="Apagar el control si no se usa durante", variable=self.idle_on).pack(side="left")
+        ttk.Checkbutton(row, text=t("Apagar el control si no se usa durante"), variable=self.idle_on).pack(side="left")
         self.idle_min = tk.StringVar(value=str(self.cfg["apagado_min"]))
         self.idle_box = ttk.Combobox(row, textvariable=self.idle_min, width=4, state="readonly",
                                      values=[str(m) for m in conf.IDLE_MINUTES])
         self.idle_box.pack(side="left", padx=4)
-        ttk.Label(row, text="minutos").pack(side="left")
-        ttk.Label(pw, text="«Sin uso» = no suena nada, no se habla por el micrófono y no se tocan botones ni sticks.\n"
-                           "Para volver a encenderlo, pulsa el botón PS.", foreground="#777").grid(
+        ttk.Label(row, text=t("minutos")).pack(side="left")
+        ttk.Label(pw, text=t("«Sin uso» = no suena nada, no se habla por el micrófono y no se tocan botones ni sticks.\n"
+                             "Para volver a encenderlo, pulsa el botón PS."), foreground="#777").grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(4, 6))
-        ttk.Button(pw, text="Apagar el control ahora", command=self.power_off_now).grid(row=2, column=0, sticky="w")
+        ttk.Button(pw, text=t("Apagar el control ahora"), command=self.power_off_now).grid(row=2, column=0, sticky="w")
         self.idle_on.trace_add("write", lambda *_: self.idle_box.config(
             state="readonly" if self.idle_on.get() else "disabled"))
         self.idle_box.config(state="readonly" if self.idle_on.get() else "disabled")
 
         # Micrófono
-        mic = ttk.LabelFrame(tab_mic, text="Micrófono de los audífonos", padding=(10, 6))
+        mic = ttk.LabelFrame(tab_mic, text=t("Micrófono de los audífonos"), padding=(10, 6))
         mic.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
-        self.mic_gain = self.scale(mic, 0, "Ganancia del micrófono:", 0, 100, self.cfg["ganancia_mic"], suffix=" %")
-        ttk.Label(mic, text="Nivel:").grid(row=1, column=0, sticky="w", pady=3)
+        self.mic_gain = self.scale(mic, 0, t("Ganancia del micrófono:"), 0, 100, self.cfg["ganancia_mic"], suffix=" %")
+        ttk.Label(mic, text=t("Nivel:")).grid(row=1, column=0, sticky="w", pady=3)
         self.meter = tk.Canvas(mic, width=METER_W, height=18, bg="#e8e8e8", highlightthickness=1,
                                highlightbackground="#bbb")
         self.meter.grid(row=1, column=1, sticky="w", pady=3)
@@ -532,18 +551,18 @@ class SettingsWindow:
         self.meter_peak = self.meter.create_line(0, 0, 0, 20, fill="#333", width=2)
         mb = ttk.Frame(mic)
         mb.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        self.btn_listen = ttk.Button(mb, text="Probar micrófono", width=17, command=self.toggle_listen)
+        self.btn_listen = ttk.Button(mb, text=t("Probar micrófono"), width=19, command=self.toggle_listen)
         self.btn_listen.pack(side="left", padx=(0, 4))
-        self.btn_rec = ttk.Button(mb, text="● Grabar", width=11, command=self.toggle_rec)
+        self.btn_rec = ttk.Button(mb, text="● " + t("Grabar"), width=13, command=self.toggle_rec)
         self.btn_rec.pack(side="left", padx=4)
-        self.btn_play = ttk.Button(mb, text="▶ Reproducir", width=13, command=self.toggle_play, state="disabled")
+        self.btn_play = ttk.Button(mb, text="▶ " + t("Reproducir"), width=15, command=self.toggle_play, state="disabled")
         self.btn_play.pack(side="left", padx=4)
         self.rec_time = ttk.Label(mb, text=f"0:00 / {REC_MAX_S // 60}:00", width=12)
         self.rec_time.pack(side="left", padx=(8, 0))
         self.mic_note = ttk.Label(mic, text="", wraplength=380)
         self.mic_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        ttk.Label(mic, text="La grabación (máx. 1 minuto) se escucha por la salida de Windows: con la app\n"
-                            "abierta, eso es el control.", foreground="#777").grid(
+        ttk.Label(mic, text=t("La grabación (máx. 1 minuto) se escucha por la salida de Windows: con la app\n"
+                              "abierta, eso es el control."), foreground="#777").grid(
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
         self.meter_level = self.meter_hold = 0.0
@@ -551,19 +570,19 @@ class SettingsWindow:
         self.mic_gain.trace_add("write", lambda *_: self.mictest.set_gain(int(self.mic_gain.get())))
 
         # Prueba del control
-        ctl = ttk.LabelFrame(tab_ctl, text="Prueba del control", padding=(10, 6))
+        ctl = ttk.LabelFrame(tab_ctl, text=t("Prueba del control"), padding=(10, 6))
         ctl.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         self.pad = tk.Canvas(ctl, width=PAD_W, height=PAD_H, bg="#f4f4f4", highlightthickness=0)
         self.pad.grid(row=0, column=0, columnspan=3, pady=(0, 4))
         self.draw_pad()
         self.vib_on = tk.BooleanVar(value=True)
-        ttk.Checkbutton(ctl, text="Vibrar al presionar un botón (L2 = motor fuerte, R2 = suave, según cuánto aprietes)",
+        ttk.Checkbutton(ctl, text=t("Vibrar al presionar un botón (L2 = motor fuerte, R2 = suave, según cuánto aprietes)"),
                         variable=self.vib_on).grid(row=1, column=0, columnspan=3, sticky="w")
         vb = ttk.Frame(ctl)
         vb.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        ttk.Button(vb, text="Vibración fuerte", command=lambda: self.manual_rumble(255, 0)).pack(side="left", padx=(0, 4))
-        ttk.Button(vb, text="Vibración suave", command=lambda: self.manual_rumble(0, 255)).pack(side="left", padx=4)
-        ttk.Button(vb, text="Las dos", command=lambda: self.manual_rumble(255, 255)).pack(side="left", padx=4)
+        ttk.Button(vb, text=t("Vibración fuerte"), command=lambda: self.manual_rumble(255, 0)).pack(side="left", padx=(0, 4))
+        ttk.Button(vb, text=t("Vibración suave"), command=lambda: self.manual_rumble(0, 255)).pack(side="left", padx=4)
+        ttk.Button(vb, text=t("Las dos"), command=lambda: self.manual_rumble(255, 255)).pack(side="left", padx=4)
         self.ctl_note = ttk.Label(ctl, text="", wraplength=440)
         self.ctl_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.ctltest = ControllerTest(self.mictest)
@@ -574,47 +593,49 @@ class SettingsWindow:
         tabs.bind("<<NotebookTabChanged>>", lambda e: self.on_tab())
 
         # Mouse y teclas
-        mo = ttk.LabelFrame(tab_mouse, text="Usar el control como mouse y teclado", padding=(10, 6))
+        mo = ttk.LabelFrame(tab_mouse, text=t("Usar el control como mouse y teclado"), padding=(10, 6))
         mo.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         self.m_on = tk.BooleanVar(value=bool(self.cfg["mouse_activo"]))
-        ttk.Checkbutton(mo, text="Activado (también se activa o desactiva con PS + Options)",
+        ttk.Checkbutton(mo, text=t("Activado (también se activa o desactiva con PS + Options)"),
                         variable=self.m_on).grid(row=0, column=0, columnspan=4, sticky="w")
-        ttk.Label(mo, text="Puntero:").grid(row=1, column=0, sticky="w", pady=3)
-        self.m_stick = tk.StringVar(value=STICKS.get(self.cfg["mouse_stick"], STICKS["derecho"]))
-        ttk.Combobox(mo, textvariable=self.m_stick, values=list(STICKS.values()), state="readonly", width=15
+        ttk.Label(mo, text=t("Puntero:")).grid(row=1, column=0, sticky="w", pady=3)
+        self.sticks = translated(STICKS)
+        self.m_stick = tk.StringVar(value=self.sticks.get(self.cfg["mouse_stick"], self.sticks["derecho"]))
+        ttk.Combobox(mo, textvariable=self.m_stick, values=list(self.sticks.values()), state="readonly", width=15
                      ).grid(row=1, column=1, sticky="w", pady=3)
-        ttk.Label(mo, text="Rueda:").grid(row=1, column=2, sticky="e", padx=(12, 4), pady=3)
-        self.m_wheel = tk.StringVar(value=STICKS.get(self.cfg["mouse_rueda"], STICKS["izquierdo"]))
-        ttk.Combobox(mo, textvariable=self.m_wheel, values=list(STICKS.values()), state="readonly", width=15
+        ttk.Label(mo, text=t("Rueda:")).grid(row=1, column=2, sticky="e", padx=(12, 4), pady=3)
+        self.m_wheel = tk.StringVar(value=self.sticks.get(self.cfg["mouse_rueda"], self.sticks["izquierdo"]))
+        ttk.Combobox(mo, textvariable=self.m_wheel, values=list(self.sticks.values()), state="readonly", width=15
                      ).grid(row=1, column=3, sticky="w", pady=3)
         self.m_panel = tk.BooleanVar(value=bool(self.cfg["mouse_panel"]))
-        ttk.Checkbutton(mo, text="Panel táctil como touchpad (desliza el dedo para mover el puntero)",
+        ttk.Checkbutton(mo, text=t("Panel táctil como touchpad (desliza el dedo para mover el puntero)"),
                         variable=self.m_panel).grid(row=2, column=0, columnspan=4, sticky="w")
-        self.m_speed = self.scale(mo, 3, "Velocidad:", 0, 100, self.cfg["mouse_velocidad"], suffix=" %")
-        bt = ttk.LabelFrame(tab_mouse, text="Botones (clic o tecla)", padding=(10, 6))
+        self.m_speed = self.scale(mo, 3, t("Velocidad:"), 0, 100, self.cfg["mouse_velocidad"], suffix=" %")
+        bt = ttk.LabelFrame(tab_mouse, text=t("Botones (clic o tecla)"), padding=(10, 6))
         bt.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
         self.m_map = {}
         mapping = self.cfg["mouse_botones"]
+        self.actions = {a: t(a) for a in ACTIONS}          # guardado en español, mostrado traducido
         for i, (key, label) in enumerate(BUTTON_NAMES.items()):
             r, c = i % 9, (i // 9) * 2
-            ttk.Label(bt, text=label + ":").grid(row=r, column=c, sticky="w", padx=(0 if c == 0 else 16, 4), pady=1)
-            var = tk.StringVar(value=mapping.get(key, "(nada)"))
-            ttk.Combobox(bt, textvariable=var, values=list(ACTIONS), state="readonly", width=16, height=20
+            ttk.Label(bt, text=t(label) + ":").grid(row=r, column=c, sticky="w", padx=(0 if c == 0 else 16, 4), pady=1)
+            var = tk.StringVar(value=self.actions.get(mapping.get(key, "(nada)"), t("(nada)")))
+            ttk.Combobox(bt, textvariable=var, values=list(self.actions.values()), state="readonly", width=16, height=20
                          ).grid(row=r, column=c + 1, sticky="w", pady=1)
             self.m_map[key] = var
-        ttk.Label(tab_mouse, text="Los juegos también reciben los botones: desactívalo (PS + Options) para jugar.",
+        ttk.Label(tab_mouse, text=t("Los juegos también reciben los botones: desactívalo (PS + Options) para jugar."),
                   foreground="#777").grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
 
         # Botones
-        self.note = ttk.Label(main, text="Los cambios se aplican al instante.", foreground="#555")
+        self.note = ttk.Label(main, text=t("Los cambios se aplican al instante."), foreground="#555")
         self.note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
         btns = ttk.Frame(main)
         btns.grid(row=3, column=0, columnspan=3, sticky="e", pady=(6, 0))
-        ttk.Button(btns, text="Valores recomendados", command=self.reset).pack(side="left", padx=4)
-        ttk.Button(btns, text="Deshacer cambios", command=self.undo).pack(side="left", padx=4)
-        ttk.Button(btns, text="Cerrar", command=self.close).pack(side="left", padx=4)
+        ttk.Button(btns, text=t("Valores recomendados"), command=self.reset).pack(side="left", padx=4)
+        ttk.Button(btns, text=t("Deshacer cambios"), command=self.undo).pack(side="left", padx=4)
+        ttk.Button(btns, text=t("Cerrar"), command=self.close).pack(side="left", padx=4)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.refresh_mutes()
         self.tick()
@@ -633,6 +654,7 @@ class SettingsWindow:
 
     # Controles
     def combo(self, parent, row, label, options, value):
+        options = translated(options)
         ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
         var = tk.StringVar(value=options.get(value, next(iter(options.values()))))
         cb = ttk.Combobox(parent, textvariable=var, values=list(options.values()), state="readonly", width=42)
@@ -663,7 +685,7 @@ class SettingsWindow:
                 var.set(hexcode.lstrip("#").upper())
                 swatch.config(bg=hexcode)
 
-        ttk.Button(parent, text="Elegir…", command=pick).grid(row=row, column=1, sticky="w", padx=(44, 0))
+        ttk.Button(parent, text=t("Elegir…"), command=pick).grid(row=row, column=1, sticky="w", padx=(44, 0))
         var.swatch = swatch
         return var
 
@@ -693,7 +715,7 @@ class SettingsWindow:
             "notificaciones": bool(self.notif.get()),
             "renombrar_salida": bool(self.rename.get()),
             "overlay": bool(self.overlay.get()),
-            "overlay_posicion": next((k for k, v in OVERLAY_POS.items() if v == self.overlay_pos.get()),
+            "overlay_posicion": next((k for k, v in self.overlay_opts.items() if v == self.overlay_pos.get()),
                                      "arriba_derecha"),
             "silenciar_audio": bool(self.mute_audio.get()),
             "silenciar_mic": bool(self.mute_mic.get()),
@@ -702,19 +724,22 @@ class SettingsWindow:
             "mouse_rueda": self.stick_key(self.m_wheel),
             "mouse_panel": bool(self.m_panel.get()),
             "mouse_velocidad": int(self.m_speed.get()),
-            "mouse_botones": {k: v.get() for k, v in self.m_map.items() if v.get() != "(nada)"},
+            "mouse_botones": {k: self.action_key(v.get()) for k, v in self.m_map.items()
+                              if self.action_key(v.get()) != "(nada)"},
         }
 
     def refresh_mutes(self):
         a, m = self.mute_audio.get(), self.mute_mic.get()
-        self.btn_mute_audio.config(text="🔇 Activar audio" if a else "🔊 Silenciar audio")
-        self.btn_mute_mic.config(text="🎤 Activar micrófono" if m else "🎤 Silenciar micrófono")
+        self.btn_mute_audio.config(text="🔇 " + t("Activar audio") if a else "🔊 " + t("Silenciar audio"))
+        self.btn_mute_mic.config(text="🎤 " + (t("Activar micrófono") if m else t("Silenciar micrófono")))
         if hasattr(self, "mictest"):
             self.mictest.set_muted(m)
 
-    @staticmethod
-    def stick_key(var):
-        return next((k for k, v in STICKS.items() if v == var.get()), "ninguno")
+    def stick_key(self, var):
+        return next((k for k, v in self.sticks.items() if v == var.get()), "ninguno")
+
+    def action_key(self, shown):
+        return next((k for k, v in self.actions.items() if v == shown), "(nada)")
 
     def input_value(self):
         """Conserva el texto guardado si sigue apuntando al mismo dispositivo (p. ej. 'CABLE Output')."""
@@ -742,23 +767,39 @@ class SettingsWindow:
         try:
             conf.save(cfg)
         except OSError as exc:
-            self.note.config(text=f"No se pudo guardar: {exc}", foreground="#b00")
+            self.note.config(text=t("No se pudo guardar: {e}", e=exc), foreground="#b00")
             return
         self.cfg = cfg
         self._my_mtime = conf.mtime()
-        self.note.config(text="Aplicando el nuevo formato (el audio se corta un segundo)..." if restart
-                         else "Aplicado.", foreground="#555")
+        self.note.config(text=t("Aplicando el nuevo formato (el audio se corta un segundo)...") if restart
+                         else t("Aplicado."), foreground="#555")
+
+    def change_language(self):
+        """Guardar el idioma y volver a abrir la ventana con los textos nuevos."""
+        code = next((k for k, v in self.langs.items() if v == self.lang.get()), "auto")
+        if code == self.cfg.get("idioma", "auto"):
+            return
+        if self._pending:
+            self.root.after_cancel(self._pending)
+            self.apply()
+        self.cfg["idioma"] = code
+        conf.save(self.cfg)
+        args = [sys.executable] + ([] if getattr(sys, "frozen", False) else [os.path.abspath(__file__)])
+        if getattr(sys, "frozen", False):
+            args.append("settings")
+        subprocess.Popen(args, cwd=HERE, creationflags=CREATE_NO_WINDOW)
+        self.close()
 
     def apply_startup(self):
         try:
             set_startup(self.startup.get())
         except OSError as exc:
-            messagebox.showerror("DS4 Wireless Audio", f"No se pudo cambiar el inicio con Windows:\n{exc}")
+            messagebox.showerror("DS4 Wireless Audio", t("No se pudo cambiar el inicio con Windows:") + f"\n{exc}")
 
     def load_values(self, d):
-        self.mode.set(conf.MODES.get(d["modo"], conf.MODES["auto"]))
-        self.spk_preset.set(conf.SPEAKER_PRESETS[d["perfil_parlante"]]["nombre"])
-        self.hp_preset.set(conf.HEADPHONE_PRESETS[d["perfil_audifonos"]]["nombre"])
+        self.mode.set(self.mode.options.get(d["modo"], self.mode.options["auto"]))
+        self.spk_preset.set(self.spk_preset.options[d["perfil_parlante"]])
+        self.hp_preset.set(self.hp_preset.options[d["perfil_audifonos"]])
         self.spk_vol.set(d["volumen_parlante"])
         self.hp_vol.set(d["volumen_audifonos"])
         self.bright.set(d["brillo"])
@@ -773,17 +814,17 @@ class SettingsWindow:
         self.notif.set(bool(d["notificaciones"]))
         self.rename.set(bool(d["renombrar_salida"]))
         self.overlay.set(bool(d["overlay"]))
-        self.overlay_pos.set(OVERLAY_POS.get(d["overlay_posicion"], "arriba a la derecha"))
+        self.overlay_pos.set(self.overlay_opts.get(d["overlay_posicion"], self.overlay_opts["arriba_derecha"]))
         self.mute_audio.set(bool(d["silenciar_audio"]))
         self.mute_mic.set(bool(d["silenciar_mic"]))
         self.m_on.set(bool(d["mouse_activo"]))
-        self.m_stick.set(STICKS.get(d["mouse_stick"], STICKS["derecho"]))
-        self.m_wheel.set(STICKS.get(d["mouse_rueda"], STICKS["izquierdo"]))
+        self.m_stick.set(self.sticks.get(d["mouse_stick"], self.sticks["derecho"]))
+        self.m_wheel.set(self.sticks.get(d["mouse_rueda"], self.sticks["izquierdo"]))
         self.m_panel.set(bool(d["mouse_panel"]))
         self.m_speed.set(d["mouse_velocidad"])
         mapping = d["mouse_botones"] if isinstance(d["mouse_botones"], dict) else DEFAULT_MAP
         for k, var in self.m_map.items():
-            var.set(mapping.get(k, "(nada)"))
+            var.set(self.actions.get(mapping.get(k, "(nada)"), t("(nada)")))
 
     def undo(self):
         self.load_values(self.original)
@@ -823,10 +864,10 @@ class SettingsWindow:
 
     def refresh_buttons(self):
         m = self.mictest
-        self.btn_listen.config(text="Detener prueba" if m.active else "Probar micrófono")
-        self.btn_rec.config(text="■ Detener" if m.recording else "● Grabar")
+        self.btn_listen.config(text=t("Detener prueba") if m.active else t("Probar micrófono"))
+        self.btn_rec.config(text="■ " + t("Detener") if m.recording else "● " + t("Grabar"))
         has_take = m.take is not None and len(m.take) > 0
-        self.btn_play.config(text="■ Detener" if m.playing else "▶ Reproducir",
+        self.btn_play.config(text="■ " + t("Detener") if m.playing else "▶ " + t("Reproducir"),
                              state="normal" if has_take or m.playing else "disabled")
 
     def tick(self):
@@ -869,7 +910,7 @@ class SettingsWindow:
             self.rec_time.config(text=f"▶ {int(a) // 60}:{int(a) % 60:02d} / {int(b) // 60}:{int(b) % 60:02d}")
         elif m.take is not None:
             b = len(m.take) / MIC_RATE
-            self.rec_time.config(text=f"Grabado {int(b) // 60}:{int(b) % 60:02d}")
+            self.rec_time.config(text=t("Grabado {tiempo}", tiempo=f"{int(b) // 60}:{int(b) % 60:02d}"))
         text, color = m.state_text()
         self.mic_note.config(text=text, foreground=color)
         self.controller_tick()
@@ -904,7 +945,7 @@ class SettingsWindow:
         c.create_text(157, 42, text="Share", font=("Segoe UI", 7))
         box("options", 274, 50, 292, 60)
         c.create_text(283, 42, text="Options", font=("Segoe UI", 7))
-        box("panel", 176, 44, 264, 100, "panel táctil")
+        box("panel", 176, 44, 264, 100, t("panel táctil"))
         it["PS"] = c.create_oval(212, 118, 228, 134, fill=OFF, outline=EDGE)
         c.create_text(220, 142, text="PS", font=("Segoe UI", 7))
         for name, cx in (("L3", 165), ("R3", 275)):
@@ -969,31 +1010,33 @@ class SettingsWindow:
         if c.error:
             self.ctl_note.config(text=c.error, foreground="#b00")
         elif st is None:
-            self.ctl_note.config(text="Esperando datos del control…", foreground="#555")
+            self.ctl_note.config(text=t("Esperando datos del control…"), foreground="#555")
         else:
             s = st["estado"]
-            parts = ["Presiona botones, mueve los sticks y aprieta L2/R2."]
+            parts = [t("Presiona botones, mueve los sticks y aprieta L2/R2.")]
             if s is not None:
                 level = s & 0x0F
                 pct = min(100, level * 10) if s & 0x10 else min(100, level * 10 + 5)
-                parts.append(f"Batería:\u00a0~{pct}\u00a0%{' (cargando)' if s & 0x10 else ''}.")
-                parts.append("Audífonos: " + ("sí" if s & 0x20 else "no") + ("; micrófono: sí" if s & 0x40 else "") + ".")
+                parts.append(t("Batería:\u00a0~{pct}\u00a0% (cargando).", pct=pct) if s & 0x10
+                             else t("Batería:\u00a0~{pct}\u00a0%.", pct=pct))
+                parts.append(t("Audífonos: sí; micrófono: sí.") if s & 0x60 == 0x60 else
+                             t("Audífonos: sí.") if s & 0x20 else t("Audífonos: no."))
             pressed = sorted(st["botones"])
             if pressed:
-                parts.append("Presionado: " + ", ".join(pressed))
+                parts.append(t("Presionado:") + " " + ", ".join(t(BUTTON_NAMES.get(b, b)) for b in pressed))
             self.ctl_note.config(text="  ".join(parts), foreground="#555")
 
     def power_off_now(self):
-        if not messagebox.askyesno("DS4 Wireless Audio", "¿Apagar el control ahora?\n"
-                                   "Para volver a encenderlo, pulsa el botón PS.", parent=self.root):
+        if not messagebox.askyesno("DS4 Wireless Audio", t("¿Apagar el control ahora?") + "\n" +
+                                   t("Para volver a encenderlo, pulsa el botón PS."), parent=self.root):
             return
         self.mictest.stop()
         self.refresh_buttons()
         from ds4_power import power_off
         if power_off():
-            self.note.config(text="Control apagado.", foreground="#555")
+            self.note.config(text=t("Control apagado."), foreground="#555")
         else:
-            self.note.config(text="No se pudo apagar el control (¿está conectado por Bluetooth?).", foreground="#b00")
+            self.note.config(text=t("No se pudo apagar el control (¿está conectado por Bluetooth?)."), foreground="#b00")
 
     def close(self):
         self.ctltest.end()

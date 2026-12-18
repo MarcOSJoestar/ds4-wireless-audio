@@ -16,6 +16,7 @@ import pystray
 from PIL import Image, ImageDraw
 
 import ds4_config
+from ds4_i18n import t
 from probe_ds4 import find_ds4_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +75,7 @@ class Supervisor:
         self.proc = None
         self.stop = threading.Event()
         self.icon = None
-        self.status = "Esperando el DS4..."
+        self.status = t("Esperando el DS4...")
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
         self.audio_kind = None      # "parlante" / "audifonos" ya avisado
@@ -98,7 +99,7 @@ class Supervisor:
             self.detected_at = time.time()    # el aviso sale junto con el del audio (uno tapa al otro)
         elif not first and not self.off_until_gone:
             self.detected_at = 0.0
-            self.notify("DS4 desconectado. Esperando a que vuelva a conectarse.")
+            self.notify(t("DS4 desconectado. Esperando a que vuelva a conectarse."))
 
     def check_audio(self, running):
         """Avisar por dónde sale el audio cuando empieza o cambia (no en cada reinicio del envío)."""
@@ -106,15 +107,15 @@ class Supervisor:
         kind = info.get("salida") if info and info.get("pid") == self.proc.pid else None
         if kind and kind != self.audio_kind:
             self.audio_kind = kind
-            where = "los audífonos" if kind == "audifonos" else "el parlante"
-            msg = f"El sonido de Windows sale por {where} del DS4."
+            msg = (t("El sonido de Windows sale por los audífonos del DS4.") if kind == "audifonos"
+                   else t("El sonido de Windows sale por el parlante del DS4."))
             if ds4_config.load()["silenciar_audio"]:
-                msg += " (El audio está silenciado.)"
-            self.notify(("DS4 detectado: " + msg[0].lower() + msg[1:]) if self.detected_at else msg)
+                msg += " " + t("(El audio está silenciado.)")
+            self.notify((t("DS4 detectado.") + " " + msg) if self.detected_at else msg)
             self.detected_at = 0.0
         elif self.detected_at and time.time() - self.detected_at > 10:
             self.detected_at = 0.0            # el audio no arrancó: al menos avisar que está conectado
-            self.notify("DS4 detectado.")
+            self.notify(t("DS4 detectado."))
 
     def toggle(self, key):
         """Silenciar/activar audio o micrófono (el envío lo aplica en vivo al leer la configuración)."""
@@ -128,8 +129,8 @@ class Supervisor:
 
     def mark_powered_off(self, why):
         self.off_until_gone = time.time() + 60
-        self.set_state(False, f"Control apagado ({why})")
-        self.notify(f"Control apagado ({why}). Pulsa PS para encenderlo.")
+        self.set_state(False, t("Control apagado ({motivo})", motivo=t(why)))
+        self.notify(t("Control apagado ({motivo})", motivo=t(why)) + ". " + t("Pulsa PS para encenderlo."))
 
     def power_off(self, icon=None, item=None):
         from ds4_power import power_off
@@ -139,7 +140,7 @@ class Supervisor:
             self.mark_powered_off("desde el menú")
         else:
             log("No se pudo apagar el control")
-            self.set_state(False, "No se pudo apagar el control")
+            self.set_state(False, t("No se pudo apagar el control"))
 
     def set_state(self, streaming, status):
         self.status = status
@@ -162,7 +163,7 @@ class Supervisor:
         out.close()
         self.started = time.time()
         log(f"Audio iniciado (pid {self.proc.pid})")
-        self.set_state(True, "Enviando audio al control")
+        self.set_state(True, t("Enviando audio al control"))
 
     def stop_stream(self):
         proc, self.proc = self.proc, None
@@ -192,19 +193,19 @@ class Supervisor:
                     log("El control se apagó por inactividad")
                     self.mark_powered_off("sin uso")
                 else:
-                    self.set_state(False, "Esperando el DS4...")
+                    self.set_state(False, t("Esperando el DS4..."))
 
             elif running and not find_ds4_path():
                 log("El DS4 se desconectó")
                 self.stop_stream()
-                self.set_state(False, "Esperando el DS4...")
+                self.set_state(False, t("Esperando el DS4..."))
             present = bool(find_ds4_path())
             self.presence_changed(present)
             self.check_audio(self.proc is not None and self.proc.poll() is None)
             if self.off_until_gone and (not present or time.time() > self.off_until_gone):
                 self.off_until_gone = 0.0     # ya se fue (o pasó el plazo): al volver a encenderlo, arrancar
                 if not present:
-                    self.set_state(False, "Control apagado. Pulsa PS para encenderlo.")
+                    self.set_state(False, t("Control apagado.") + " " + t("Pulsa PS para encenderlo."))
             if self.proc is None and backoff <= 0 and present and not self.off_until_gone:
                 cfg_mtime = ds4_config.mtime()   # el envío arranca ya con la configuración actual
                 self.start_stream()
@@ -331,26 +332,26 @@ def main():
     if switch_to_cable() is False:
         # Sin VB-Cable no hay de dónde tomar el audio de Windows: avisar y no quedar a medias.
         ctypes.windll.user32.MessageBoxW(
-            None, "No está instalado VB-Cable (el cable de audio virtual que usa DS4 Wireless Audio).\n\n"
-                  "Instálalo con «Instalar.bat» o desde vb-audio.com/Cable, reinicia el PC y vuelve a abrir "
-                  "DS4 Wireless Audio.", "DS4 Wireless Audio", 0x30)
+            None, t("No está instalado VB-Cable (el cable de audio virtual que usa DS4 Wireless Audio).") + "\n\n" +
+            t("Instálalo con «Instalar.bat» o desde vb-audio.com/Cable, reinicia el PC y vuelve a abrir "
+              "DS4 Wireless Audio."), "DS4 Wireless Audio", 0x30)
         return
     sup = Supervisor()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),
-        pystray.MenuItem("Configuración…", sup.open_settings, default=True),
+        pystray.MenuItem(lambda item: t("Configuración…"), sup.open_settings, default=True),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Silenciar audio", lambda icon, item: sup.toggle("silenciar_audio"),
+        pystray.MenuItem(lambda item: t("Silenciar audio"), lambda icon, item: sup.toggle("silenciar_audio"),
                          checked=lambda item: bool(ds4_config.load()["silenciar_audio"])),
-        pystray.MenuItem("Silenciar micrófono", lambda icon, item: sup.toggle("silenciar_mic"),
+        pystray.MenuItem(lambda item: t("Silenciar micrófono"), lambda icon, item: sup.toggle("silenciar_mic"),
                          checked=lambda item: bool(ds4_config.load()["silenciar_mic"])),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Reiniciar audio", sup.restart),
-        pystray.MenuItem("Apagar el control", sup.power_off),
-        pystray.MenuItem("Ver registro", sup.open_log),
-        pystray.MenuItem("Salir", sup.quit),
+        pystray.MenuItem(lambda item: t("Reiniciar audio"), sup.restart),
+        pystray.MenuItem(lambda item: t("Apagar el control"), sup.power_off),
+        pystray.MenuItem(lambda item: t("Ver registro"), sup.open_log),
+        pystray.MenuItem(lambda item: t("Salir"), sup.quit),
     )
-    sup.icon = pystray.Icon("DS4WirelessAudio", ICON_WAIT, "DS4 Wireless Audio: Esperando el DS4...", menu)
+    sup.icon = pystray.Icon("DS4WirelessAudio", ICON_WAIT, "DS4 Wireless Audio: " + t("Esperando el DS4..."), menu)
     threading.Thread(target=sup.run, daemon=True).start()
 
     # El control como mouse/teclado (si está activado en la configuración o con PS + Options).
@@ -358,7 +359,8 @@ def main():
 
     def toggled(key, active):
         if key == "mouse_activo":
-            sup.notify("Mouse y teclas " + ("activado" if active else "desactivado") + " (PS + Options para cambiar)")
+            sup.notify(t("Mouse y teclas activado (PS + Options para cambiar)") if active
+                       else t("Mouse y teclas desactivado (PS + Options para cambiar)"))
         if sup.icon:
             sup.icon.update_menu()        # marcas de Silenciar en el menú (el overlay ya lo muestra en pantalla)
 

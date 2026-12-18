@@ -17,7 +17,7 @@ $ico = Join-Path $build 'ds4.ico'
 python -c "import sys; from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle((16, 64, 240, 192), radius=56, fill=(30, 170, 80, 255)); d.ellipse((56, 104, 96, 144), fill=(255, 255, 255, 230)); d.ellipse((160, 104, 200, 144), fill=(255, 255, 255, 230)); img.save(sys.argv[1], sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])" $ico
 
 python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico `
-    --collect-all soundcard --hidden-import pystray._win32 `
+    --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas `
     --add-binary "$ffmpeg;." `
     --distpath (Join-Path $build 'dist') --workpath (Join-Path $build 'work') --specpath $build `
     ds4_app.py

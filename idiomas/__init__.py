@@ -1,0 +1,24 @@
+"""Traducciones de DS4 Wireless Audio.
+
+Cada fila: "texto en español": (en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr).
+Para revisar que no falte nada: python idiomas/extraer.py revisar
+"""
+from idiomas.ui1 import T as _T1
+from idiomas.ui2 import T as _T2
+from idiomas.ui3 import T as _T3
+
+ORDER = ("en", "pt", "fr", "de", "it", "ja", "zh", "ko", "ru", "th", "sv", "pl", "tr")
+ROWS = {**_T1, **_T2, **_T3}
+try:
+    from idiomas.ayuda import T as _TH
+    ROWS.update(_TH)
+except ImportError:
+    pass
+
+
+def table(code):
+    """{texto en español: traducción} para un idioma."""
+    if code not in ORDER:
+        return {}
+    i = ORDER.index(code)
+    return {k: v[i] for k, v in ROWS.items() if len(v) > i and v[i]}

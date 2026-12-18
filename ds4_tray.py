@@ -231,6 +231,8 @@ class Supervisor:
         self.stop.set()
         if getattr(self, "mapper", None):
             self.mapper.stop.set()
+        if getattr(self, "overlay", None):
+            self.overlay.stop.set()
         self.stop_stream()
         restore_controller()
         restore_output()
@@ -354,11 +356,17 @@ def main():
     # El control como mouse/teclado (si está activado en la configuración o con PS + Options).
     from ds4_input import Mapper
 
-    def toggled(active):
-        sup.notify("Mouse y teclas " + ("activado" if active else "desactivado") + " (PS + Options para cambiar)")
+    def toggled(key, active):
+        if key == "mouse_activo":
+            sup.notify("Mouse y teclas " + ("activado" if active else "desactivado") + " (PS + Options para cambiar)")
+        if sup.icon:
+            sup.icon.update_menu()        # marcas de Silenciar en el menú (el overlay ya lo muestra en pantalla)
 
     sup.mapper = Mapper(on_toggle=toggled, log=log)
     sup.mapper.start()
+    from ds4_overlay import Overlay
+    sup.overlay = Overlay()
+    sup.overlay.start()
     sup.icon.run()
 
 

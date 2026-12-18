@@ -279,6 +279,9 @@ class MicTest:
 
 from ds4_input import ACTIONS, BUTTON_NAMES, DEFAULT_MAP, STICKS, parse_state  # noqa: E402
 
+OVERLAY_POS = {"arriba_derecha": "arriba a la derecha", "arriba_izquierda": "arriba a la izquierda",
+               "abajo_derecha": "abajo a la derecha", "abajo_izquierda": "abajo a la izquierda"}
+
 
 class ControllerTest:
     """Lee botones/sticks del DS4 (leer no molesta al envío) y hace vibrar el control.
@@ -478,6 +481,16 @@ class SettingsWindow:
         self.rename = tk.BooleanVar(value=bool(self.cfg["renombrar_salida"]))
         ttk.Checkbutton(gen, text=f"Mostrar el cable en Windows como «{self.cfg['nombre_salida']} (DualShock 4)»",
                         variable=self.rename).grid(row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        ovf = ttk.Frame(gen)
+        ovf.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.overlay = tk.BooleanVar(value=bool(self.cfg["overlay"]))
+        ttk.Checkbutton(ovf, text="Cartel en pantalla al silenciar, en la esquina:",
+                        variable=self.overlay).pack(side="left")
+        self.overlay_pos = tk.StringVar(value=OVERLAY_POS.get(self.cfg["overlay_posicion"], "arriba a la derecha"))
+        ttk.Combobox(ovf, textvariable=self.overlay_pos, values=list(OVERLAY_POS.values()), state="readonly",
+                     width=20).pack(side="left", padx=(6, 0))
+        ttk.Label(gen, text="Atajos del control:  PS + L1 = micrófono,  PS + R1 = audio,  PS + Options = mouse y teclas",
+                  foreground="#555").grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
         ttk.Checkbutton(gen, text="Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, modo mouse)",
                         variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
@@ -614,7 +627,7 @@ class SettingsWindow:
         self._pending = None
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
-                    self.notif, self.rename, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
+                    self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -679,6 +692,9 @@ class SettingsWindow:
             "apagado_min": int(self.idle_min.get() or conf.DEFAULTS["apagado_min"]),
             "notificaciones": bool(self.notif.get()),
             "renombrar_salida": bool(self.rename.get()),
+            "overlay": bool(self.overlay.get()),
+            "overlay_posicion": next((k for k, v in OVERLAY_POS.items() if v == self.overlay_pos.get()),
+                                     "arriba_derecha"),
             "silenciar_audio": bool(self.mute_audio.get()),
             "silenciar_mic": bool(self.mute_mic.get()),
             "mouse_activo": bool(self.m_on.get()),
@@ -756,6 +772,8 @@ class SettingsWindow:
         self.idle_min.set(str(d["apagado_min"]))
         self.notif.set(bool(d["notificaciones"]))
         self.rename.set(bool(d["renombrar_salida"]))
+        self.overlay.set(bool(d["overlay"]))
+        self.overlay_pos.set(OVERLAY_POS.get(d["overlay_posicion"], "arriba a la derecha"))
         self.mute_audio.set(bool(d["silenciar_audio"]))
         self.mute_mic.set(bool(d["silenciar_mic"]))
         self.m_on.set(bool(d["mouse_activo"]))

@@ -144,11 +144,16 @@ def stick_speed(value, deadzone=0.15):
     return m * m * (1 if v > 0 else -1)
 
 
+# Atajos del control (siempre activos, con o sin modo mouse): PS + botón -> opción que se alterna.
+# No se usa PS + Share: mantenerlos apretados pone el DS4 en modo emparejar.
+SHORTCUTS = {"options": "mouse_activo", "L1": "silenciar_mic", "R1": "silenciar_audio"}
+
+
 class Mapper:
     """Hilo que lee el DS4 y lo traduce a mouse/teclado según la configuración."""
 
     def __init__(self, on_toggle=None, log=print):
-        self.on_toggle = on_toggle          # aviso al cambiar con PS + Options (activo: bool)
+        self.on_toggle = on_toggle          # aviso al usar un atajo: on_toggle(clave, activo)
         self.log = log
         self.stop = threading.Event()
         self.thread = None
@@ -199,14 +204,17 @@ class Mapper:
                     if m != cfg_mtime:
                         cfg, cfg_mtime = conf.load(), m
                 pressed = st["botones"]
-                # Atajo PS + Options: activar/desactivar.
-                if "PS" in pressed and "options" in pressed and "options" not in prev:
-                    cfg = dict(cfg, mouse_activo=not cfg["mouse_activo"])
-                    conf.save(cfg)
-                    cfg_mtime = conf.mtime()
-                    self.log(f"Mouse/teclas {'activado' if cfg['mouse_activo'] else 'desactivado'} con PS + Options")
-                    if self.on_toggle:
-                        self.on_toggle(cfg["mouse_activo"])
+                # Atajos con PS: PS + Options (mouse), PS + L1 (micrófono), PS + R1 (audio).
+                if "PS" in pressed:
+                    for btn, key in SHORTCUTS.items():
+                        if btn in pressed and btn not in prev:
+                            cfg = conf.load()            # lo último (la ventana o el menú pudieron cambiarlo)
+                            cfg[key] = not cfg[key]
+                            conf.save(cfg)
+                            cfg_mtime = conf.mtime()
+                            self.log(f"{key} = {cfg[key]} con PS + {btn}")
+                            if self.on_toggle:
+                                self.on_toggle(key, cfg[key])
                 prev = pressed
                 if not cfg["mouse_activo"]:
                     for btn, action in held.items():

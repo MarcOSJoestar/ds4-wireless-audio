@@ -2,6 +2,7 @@
 
 Guarda en %LOCALAPPDATA%\\DS4Audio\\config.json; la bandeja detecta el cambio y reinicia el envío.
 """
+import ctypes
 import math
 import os
 import subprocess
@@ -865,6 +866,7 @@ class SettingsWindow:
         args = [sys.executable] + ([] if getattr(sys, "frozen", False) else [os.path.abspath(__file__)])
         if getattr(sys, "frozen", False):
             args.append("settings")
+        args.append(REOPEN_ARG)                       # la nueva espera a que esta se cierre (una sola ventana)
         subprocess.Popen(args, cwd=HERE, creationflags=CREATE_NO_WINDOW)
         self.close()
 
@@ -1371,9 +1373,58 @@ class SettingsWindow:
         self.mictest.stop()
         self.root.destroy()
 
+# Una sola ventana: si ya hay una abierta, otro clic en el ícono la trae al frente en vez de abrir otra.
+WINDOW_MUTEX = "Local\\DS4WirelessAudio_Configuracion"
+HWND_PATH = os.path.join(conf.CONFIG_DIR, "ventana_configuracion.txt")
+REOPEN_ARG = "--reabrir"
+
+
+def single_instance(wait_s=0.0):
+    """Tomar el mutex de la ventana. Devuelve su handle, o None si otra ventana ya lo tiene
+    (con wait_s, espera a que se cierre: así funciona «reabrir» al cambiar idioma o accesibilidad)."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    deadline = time.monotonic() + wait_s
+    while True:
+        h = k32.CreateMutexW(None, False, WINDOW_MUTEX)
+        if h and ctypes.get_last_error() != 183:        # 183 = ERROR_ALREADY_EXISTS
+            return h
+        if h:
+            k32.CloseHandle(h)
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.1)
+
+
+def bring_to_front():
+    """Mostrar la ventana que ya está abierta."""
+    try:
+        with open(HWND_PATH, encoding="utf-8") as f:
+            hwnd = int(f.read().strip())
+        u32 = ctypes.windll.user32
+        if u32.IsWindow(hwnd):
+            u32.ShowWindow(hwnd, 9)                   # SW_RESTORE (por si está minimizada)
+            u32.SetForegroundWindow(hwnd)
+    except (OSError, ValueError):
+        pass
+
+
 def main():
+    mutex = single_instance(wait_s=5.0 if REOPEN_ARG in sys.argv else 0.0)
+    if not mutex:
+        bring_to_front()
+        return
     root = tk.Tk()
     SettingsWindow(root)
+    try:
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
+        with open(HWND_PATH, "w", encoding="utf-8") as f:
+            f.write(str(hwnd))
+    except OSError:
+        pass
     root.mainloop()
 
 

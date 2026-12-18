@@ -16,6 +16,12 @@ New-Item -ItemType Directory -Force $build | Out-Null
 $ico = Join-Path $build 'ds4.ico'
 python -c "import sys; from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle((16, 64, 240, 192), radius=56, fill=(30, 170, 80, 255)); d.ellipse((56, 104, 96, 144), fill=(255, 255, 255, 230)); d.ellipse((160, 104, 200, 144), fill=(255, 255, 255, 230)); img.save(sys.argv[1], sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])" $ico
 
+# Fecha de la última modificación para «Acerca de» (en el exe no hay git): la del último commit.
+$fecha = git log -1 --format=%cs
+if (-not $fecha) { $fecha = Get-Date -Format 'yyyy-MM-dd' }
+[IO.File]::WriteAllText((Join-Path $root '_build_info.py'), "DATE = `"$fecha`"`n")
+Write-Host "Fecha de la versión: $fecha"
+
 python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico `
     --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas `
     --add-binary "$ffmpeg;." `

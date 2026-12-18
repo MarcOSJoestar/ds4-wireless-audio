@@ -450,6 +450,9 @@ class SettingsWindow:
         tab_help = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_help, text="  " + t("Ayuda") + "  ")
         self.build_help(tab_help)
+        tab_about = ttk.Frame(tabs, padding=(16, 12))
+        tabs.add(tab_about, text="  " + t("Acerca de") + "  ")
+        self.build_about(tab_about)
         for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_gen):
             tab.columnconfigure(0, weight=1)
         self.tabs, self.tab_ctl = tabs, tab_ctl
@@ -797,6 +800,34 @@ class SettingsWindow:
         self.close()
 
     # Ayuda
+    def build_about(self, tab):
+        import ds4_version as v
+        tab.columnconfigure(0, weight=1)
+        ttk.Label(tab, text="DS4 Wireless Audio", font=("Segoe UI", 16, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Label(tab, text=t("Versión {v}", v=v.VERSION) + "   ·   " +
+                  t("Última modificación: {fecha}", fecha=v.last_modified().isoformat()),
+                  foreground=C["muted"]).grid(row=1, column=0, sticky="w", pady=(0, 10))
+        wrap = 620
+        ttk.Label(tab, text=t("Usa el parlante, el jack de audífonos y el micrófono del DualShock 4 por Bluetooth "
+                              "en Windows, como en una PS4."), wraplength=wrap).grid(row=2, column=0, sticky="w")
+        ttk.Label(tab, text=t("Hecho por {autor} con la ayuda de Claude, una inteligencia artificial de Anthropic.",
+                              autor=v.AUTHOR), wraplength=wrap, font=("Segoe UI", 9, "bold")).grid(
+            row=3, column=0, sticky="w", pady=(10, 4))
+        tip = ttk.Frame(tab)
+        tip.grid(row=4, column=0, sticky="w", pady=(4, 14))
+        if v.DONATE_URL:                     # propinas: abre el link en el navegador
+            import webbrowser
+            ttk.Label(tip, text=t("¿Te sirvió? Puedes invitarme un café:")).pack(side="left")
+            ttk.Button(tip, text="☕ " + t("Invítame un café"),
+                       command=lambda: webbrowser.open(v.DONATE_URL)).pack(side="left", padx=(8, 0))
+        ttk.Label(tab, text=t("Componentes de terceros:")).grid(row=5, column=0, sticky="w")
+        ttk.Label(tab, text="•  VB-Audio Virtual Cable (VB-Audio Software)\n•  FFmpeg (LGPL / GPL)\n"
+                            "•  Python, NumPy, soundcard, pystray, Pillow",
+                  foreground=C["muted"], justify="left").grid(row=6, column=0, sticky="w", padx=(8, 0), pady=(2, 14))
+        ttk.Label(tab, text=t("DualShock y PlayStation son marcas de Sony Interactive Entertainment. "
+                              "Este programa no está afiliado a Sony."),
+                  foreground=C["muted"], wraplength=wrap).grid(row=7, column=0, sticky="w")
+
     def build_help(self, tab):
         from ds4_help import FAQ
         tab.columnconfigure(1, weight=1)

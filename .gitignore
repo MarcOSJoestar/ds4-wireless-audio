@@ -12,3 +12,6 @@ __pycache__/
 
 # Salida compilada del instalador (exe + ffmpeg, muy pesada)
 instalador_salida/
+
+# Fecha de la versión, la escribe crear_instalador.ps1
+_build_info.py

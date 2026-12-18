@@ -1,4 +1,4 @@
-﻿"""Ventana de configuración de DS4 Wireless Audio (se abre desde el ícono de la bandeja).
+"""Ventana de configuración de DS4 Wireless Audio (se abre desde el ícono de la bandeja).
 
 Guarda en %LOCALAPPDATA%\\DS4Audio\\config.json; la bandeja detecta el cambio y reinicia el envío.
 """
@@ -267,38 +267,7 @@ class MicTest:
             self.playing = None
 
 
-BUTTONS = ("cuadrado", "equis", "circulo", "triangulo", "L1", "R1", "L2b", "R2b", "share", "options", "L3", "R3",
-           "PS", "panel")
-DPAD = {0: "arriba", 1: "arriba derecha", 2: "derecha", 3: "abajo derecha", 4: "abajo", 5: "abajo izquierda",
-        6: "izquierda", 7: "arriba izquierda"}
-
-
-def parse_state(raw):
-    """Estado del control desde un reporte de entrada (0x01 básico o 0x11-0x19 completo por Bluetooth)."""
-    if raw[0] == 0x01:
-        o = 1
-    elif 0x11 <= raw[0] <= 0x19 and raw[1] & 0x80:
-        o = 3
-    else:
-        return None
-    b5, b6, b7 = raw[o + 4], raw[o + 5], raw[o + 6]
-    pressed = set()
-    for i, name in enumerate(("cuadrado", "equis", "circulo", "triangulo")):
-        if b5 & (0x10 << i):
-            pressed.add(name)
-    for i, name in enumerate(("L1", "R1", "L2b", "R2b", "share", "options", "L3", "R3")):
-        if b6 & (1 << i):
-            pressed.add(name)
-    if b7 & 0x01:
-        pressed.add("PS")
-    if b7 & 0x02:
-        pressed.add("panel")
-    dpad = DPAD.get(b5 & 0x0F)
-    if dpad:
-        pressed.update(dpad.split())
-    st = {"lx": raw[o], "ly": raw[o + 1], "rx": raw[o + 2], "ry": raw[o + 3], "l2": raw[o + 7], "r2": raw[o + 8],
-          "botones": pressed, "estado": raw[o + 29] if o == 3 else None}
-    return st
+from ds4_input import ACTIONS, BUTTON_NAMES, DEFAULT_MAP, STICKS, parse_state  # noqa: E402
 
 
 class ControllerTest:
@@ -437,11 +406,13 @@ class SettingsWindow:
         tab_mic = ttk.Frame(tabs, padding=(8, 6))
         tab_gen = ttk.Frame(tabs, padding=(8, 6))
         tab_ctl = ttk.Frame(tabs, padding=(8, 6))
+        tab_mouse = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_audio, text="  Audio  ")
         tabs.add(tab_mic, text="  Micrófono  ")
         tabs.add(tab_ctl, text="  Control  ")
+        tabs.add(tab_mouse, text="  Mouse y teclas  ")
         tabs.add(tab_gen, text="  General  ")
-        for t in (tab_audio, tab_mic, tab_ctl, tab_gen):
+        for t in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_gen):
             t.columnconfigure(0, weight=1)
         self.tabs, self.tab_ctl = tabs, tab_ctl
 
@@ -562,6 +533,40 @@ class SettingsWindow:
         self.last_rumble, self.last_rumble_t = (0, 0), 0.0
         tabs.bind("<<NotebookTabChanged>>", lambda e: self.on_tab())
 
+        # Mouse y teclas
+        mo = ttk.LabelFrame(tab_mouse, text="Usar el control como mouse y teclado", padding=(10, 6))
+        mo.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        self.m_on = tk.BooleanVar(value=bool(self.cfg["mouse_activo"]))
+        ttk.Checkbutton(mo, text="Activado (también se activa o desactiva con PS + Options)",
+                        variable=self.m_on).grid(row=0, column=0, columnspan=4, sticky="w")
+        ttk.Label(mo, text="Puntero:").grid(row=1, column=0, sticky="w", pady=3)
+        self.m_stick = tk.StringVar(value=STICKS.get(self.cfg["mouse_stick"], STICKS["derecho"]))
+        ttk.Combobox(mo, textvariable=self.m_stick, values=list(STICKS.values()), state="readonly", width=15
+                     ).grid(row=1, column=1, sticky="w", pady=3)
+        ttk.Label(mo, text="Rueda:").grid(row=1, column=2, sticky="e", padx=(12, 4), pady=3)
+        self.m_wheel = tk.StringVar(value=STICKS.get(self.cfg["mouse_rueda"], STICKS["izquierdo"]))
+        ttk.Combobox(mo, textvariable=self.m_wheel, values=list(STICKS.values()), state="readonly", width=15
+                     ).grid(row=1, column=3, sticky="w", pady=3)
+        self.m_panel = tk.BooleanVar(value=bool(self.cfg["mouse_panel"]))
+        ttk.Checkbutton(mo, text="Panel táctil como touchpad (desliza el dedo para mover el puntero)",
+                        variable=self.m_panel).grid(row=2, column=0, columnspan=4, sticky="w")
+        self.m_speed = self.scale(mo, 3, "Velocidad:", 0, 100, self.cfg["mouse_velocidad"], suffix=" %")
+        bt = ttk.LabelFrame(tab_mouse, text="Botones (clic o tecla)", padding=(10, 6))
+        bt.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        self.m_map = {}
+        mapping = self.cfg["mouse_botones"]
+        for i, (key, label) in enumerate(BUTTON_NAMES.items()):
+            r, c = i % 9, (i // 9) * 2
+            ttk.Label(bt, text=label + ":").grid(row=r, column=c, sticky="w", padx=(0 if c == 0 else 16, 4), pady=1)
+            var = tk.StringVar(value=mapping.get(key, "(nada)"))
+            ttk.Combobox(bt, textvariable=var, values=list(ACTIONS), state="readonly", width=16, height=20
+                         ).grid(row=r, column=c + 1, sticky="w", pady=1)
+            self.m_map[key] = var
+        ttk.Label(tab_mouse, text="Los juegos también reciben los botones: desactívalo (PS + Options) para jugar.",
+                  foreground="#777").grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self._my_mtime = conf.mtime()
+        self._next_ext_check = 0.0
+
         # Botones
         self.note = ttk.Label(main, text="Los cambios se aplican al instante.", foreground="#555")
         self.note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
@@ -580,7 +585,8 @@ class SettingsWindow:
         self.original = dict(self.cfg)
         self._pending = None
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
-                    self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min):
+                    self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
+                    self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -642,7 +648,17 @@ class SettingsWindow:
             "ganancia_mic": int(self.mic_gain.get()),
             "apagado_auto": bool(self.idle_on.get()),
             "apagado_min": int(self.idle_min.get() or conf.DEFAULTS["apagado_min"]),
+            "mouse_activo": bool(self.m_on.get()),
+            "mouse_stick": self.stick_key(self.m_stick),
+            "mouse_rueda": self.stick_key(self.m_wheel),
+            "mouse_panel": bool(self.m_panel.get()),
+            "mouse_velocidad": int(self.m_speed.get()),
+            "mouse_botones": {k: v.get() for k, v in self.m_map.items() if v.get() != "(nada)"},
         }
+
+    @staticmethod
+    def stick_key(var):
+        return next((k for k, v in STICKS.items() if v == var.get()), "ninguno")
 
     def input_value(self):
         """Conserva el texto guardado si sigue apuntando al mismo dispositivo (p. ej. 'CABLE Output')."""
@@ -670,6 +686,7 @@ class SettingsWindow:
             self.note.config(text=f"No se pudo guardar: {exc}", foreground="#b00")
             return
         self.cfg = cfg
+        self._my_mtime = conf.mtime()
         self.note.config(text="Aplicando el nuevo formato (el audio se corta un segundo)..." if restart
                          else "Aplicado.", foreground="#555")
 
@@ -694,6 +711,14 @@ class SettingsWindow:
         self.mic_gain.set(d["ganancia_mic"])
         self.idle_on.set(bool(d["apagado_auto"]))
         self.idle_min.set(str(d["apagado_min"]))
+        self.m_on.set(bool(d["mouse_activo"]))
+        self.m_stick.set(STICKS.get(d["mouse_stick"], STICKS["derecho"]))
+        self.m_wheel.set(STICKS.get(d["mouse_rueda"], STICKS["izquierdo"]))
+        self.m_panel.set(bool(d["mouse_panel"]))
+        self.m_speed.set(d["mouse_velocidad"])
+        mapping = d["mouse_botones"] if isinstance(d["mouse_botones"], dict) else DEFAULT_MAP
+        for k, var in self.m_map.items():
+            var.set(mapping.get(k, "(nada)"))
 
     def undo(self):
         self.load_values(self.original)
@@ -742,6 +767,15 @@ class SettingsWindow:
     def tick(self):
         """Refresca la barra (cada 40 ms): sube rápido, baja suave, con marca de pico de 1.5 s."""
         m = self.mictest
+        if time.monotonic() >= self._next_ext_check:      # ¿alguien más cambió el modo mouse (PS + Options)?
+            self._next_ext_check = time.monotonic() + 0.5
+            mt = conf.mtime()
+            if mt != self._my_mtime and not self._pending:
+                self._my_mtime = mt
+                ext = conf.load()["mouse_activo"]
+                if ext != self.m_on.get():
+                    self.cfg["mouse_activo"] = ext
+                    self.m_on.set(ext)
         peak, m.peak = m.peak, 0.0
         now = time.monotonic()
         level = peak if m.active else 0.0

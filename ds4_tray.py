@@ -177,6 +177,8 @@ class Supervisor:
         """Salir de verdad: detener el envío (y ffmpeg), devolver la luz a la normal y cerrar el ícono."""
         log("Salir pedido desde el menú")
         self.stop.set()
+        if getattr(self, "mapper", None):
+            self.mapper.stop.set()
         self.stop_stream()
         restore_controller()
         restore_output()
@@ -285,6 +287,19 @@ def main():
     )
     sup.icon = pystray.Icon("DS4WirelessAudio", ICON_WAIT, "DS4 Wireless Audio: Esperando el DS4...", menu)
     threading.Thread(target=sup.run, daemon=True).start()
+
+    # El control como mouse/teclado (si está activado en la configuración o con PS + Options).
+    from ds4_input import Mapper
+
+    def toggled(active):
+        try:
+            sup.icon.notify("Mouse y teclas " + ("activado" if active else "desactivado") +
+                            " (PS + Options para cambiar)", "DS4 Wireless Audio")
+        except Exception:  # noqa: BLE001 - la notificación es opcional
+            pass
+
+    sup.mapper = Mapper(on_toggle=toggled, log=log)
+    sup.mapper.start()
     sup.icon.run()
 
 

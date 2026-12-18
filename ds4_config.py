@@ -37,6 +37,13 @@ DEFAULTS = {
     "ganancia_mic": 50,          # % de la ganancia máxima del micrófono del DS4 (100 % satura la voz)
     "apagado_auto": False,       # apagar el control si no se usa
     "apagado_min": 10,           # minutos sin sonido, sin voz en el micrófono y sin tocar botones/sticks
+    # El control como mouse y teclado (ds4_input.py); también se alterna con PS + Options.
+    "mouse_activo": False,
+    "mouse_stick": "derecho",    # stick que mueve el puntero: derecho / izquierdo / ninguno
+    "mouse_rueda": "izquierdo",  # stick que hace de rueda (vertical)
+    "mouse_panel": True,         # el panel táctil mueve el puntero como un touchpad
+    "mouse_velocidad": 50,       # %
+    "mouse_botones": None,       # botón -> acción; None = DEFAULT_MAP de ds4_input
 }
 IDLE_MINUTES = (1, 5, 10, 15, 20, 30, 45, 60)
 
@@ -132,6 +139,9 @@ def load():
             cfg.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
     except (OSError, ValueError):
         pass
+    if not isinstance(cfg.get("mouse_botones"), dict):
+        from ds4_input import DEFAULT_MAP
+        cfg["mouse_botones"] = dict(DEFAULT_MAP)
     return cfg
 
 

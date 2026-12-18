@@ -127,6 +127,7 @@ def encoder_reader(proc, queue, lock, stop, live, mono=False):
 HEADPHONES_BIT = 0x20     # byte 32 del reporte 0x11 por Bluetooth: bit 5 = audífonos enchufados
 EXIT_JACK_CHANGED = 3     # código de salida: reiniciar ya (cambió el jack o una opción que cambia el formato)
 EXIT_POWERED_OFF = 4      # código de salida: se apagó el control por inactividad
+VOLUME_RAMP_S = 0.012     # subida de volumen: un paso (de 79) cada 12 ms -> de 0 al máximo en ~1 s
 RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada")   # requieren reiniciar el envío
 
 
@@ -353,7 +354,10 @@ def main():
     ctrl = control_block(args.vol, tuple(bytes.fromhex(args.rgb)))   # color = audio activo
     if args.ctrl25 is not None:
         ctrl[25] = args.ctrl25         # byte de configuración de audio (0x85 en capturas de la PS4 con parlante)
-    ctrl[21] = ctrl[22] = max(0, min(79, args.hp_vol))   # volumen de audífonos izquierdo/derecho
+    # Volumen de audífonos (21/22, izquierdo/derecho) y parlante (24): arranca en 0 y sube de a poco hasta
+    # el elegido (ver VOLUME_RAMP_S en el bucle).
+    vol_target = [max(0, min(79, args.hp_vol)), max(0, min(79, args.vol))]
+    ctrl[21] = ctrl[22] = ctrl[24] = 0
     ctrl[1] = 0xC0 | args.poll        # bits bajos: intervalo de reportes de entrada en ms (0 = máximo, ~665/s)
     send(ctrl)
 
@@ -390,6 +394,8 @@ def main():
     cmd_sock.setblocking(False)
     ds4_config.write_stream_info(cmd_sock.getsockname()[1], "audifonos" if headphones else "parlante")
     rumble_until = 0.0
+    # Volumen: las subidas van de a un paso (gradual, sin saltos bruscos al oído); las bajadas, de inmediato.
+    next_vol_step = 0.0
     prebuffer = max(FRAMES_PER_REPORT, round(args.buffer / 1000 * RATE / FRAME_SAMPLES))
     winmm.timeBeginPeriod(1)
     t0 = time.perf_counter()
@@ -403,7 +409,7 @@ def main():
                 print("Cambio en el jack de audífonos: reiniciando con el otro formato")
                 break
             if args.auto and time.perf_counter() >= next_cfg_check:
-                next_cfg_check = time.perf_counter() + 0.2
+                next_cfg_check = time.perf_counter() + 0.1
                 m = ds4_config.mtime()
                 if m != live_mtime:
                     live_mtime, new = m, ds4_config.load()
@@ -414,8 +420,9 @@ def main():
                     # Cambios en vivo: volumen, luz y ganancia, sin cortar el audio.
                     ctrl[8:11] = bytes(ds4_config.light_rgb(
                         new["color_audifonos" if headphones else "color_parlante"], new["brillo"]))
-                    ctrl[21] = ctrl[22] = ds4_config.headphone_volume(new)
-                    ctrl[24] = ds4_config.speaker_volume(new)
+                    vol_target = [ds4_config.headphone_volume(new), ds4_config.speaker_volume(new)]
+                    ctrl[21] = ctrl[22] = min(ctrl[21], vol_target[0])
+                    ctrl[24] = min(ctrl[24], vol_target[1])
                     mic.muted = bool(new["silenciar_mic"])
                     send(ctrl)
                     gain_ref[0] = float(new["ganancia"])
@@ -464,6 +471,11 @@ def main():
                     ctrl[7], ctrl[6] = pkt[1], pkt[2]     # 7 = motor fuerte (izq.), 6 = suave (der.)
                     rumble_until = now + int.from_bytes(pkt[3:5], "little") / 1000
                     send(ctrl)
+            if now >= next_vol_step and (ctrl[21] < vol_target[0] or ctrl[24] < vol_target[1]):
+                next_vol_step = now + VOLUME_RAMP_S
+                ctrl[21] = ctrl[22] = min(ctrl[21] + 1, vol_target[0]) if ctrl[21] < vol_target[0] else ctrl[21]
+                ctrl[24] = min(ctrl[24] + 1, vol_target[1]) if ctrl[24] < vol_target[1] else ctrl[24]
+                send(ctrl)
             if rumble_until and now >= rumble_until:
                 rumble_until = 0.0
                 ctrl[6] = ctrl[7] = 0

@@ -19,6 +19,8 @@ POSITIONS = ("arriba_derecha", "arriba_izquierda", "abajo_derecha", "abajo_izqui
 GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x80, 0x08000000
 SHOW_UNMUTED_S = 1.8
+SHOW_VOLUME_S = 1.5         # volumen cambiado con el control
+SHOW_LIMIT_S = 3.5          # aviso de nivel recomendado
 _user32 = ctypes.windll.user32
 
 
@@ -85,11 +87,26 @@ class Overlay:
                 if unmuted:
                     state["until"] = time.monotonic() + SHOW_UNMUTED_S
                 state["unmuted"] = unmuted
+                cfg_now, wall = state["cfg"], time.time()
+                if prev and cfg_now.get("volumen_cambio") != prev.get("volumen_cambio") \
+                        and wall - float(cfg_now.get("volumen_cambio") or 0) < 2:
+                    state["vol_until"] = time.monotonic() + SHOW_VOLUME_S
+                if prev and cfg_now.get("volumen_tope") != prev.get("volumen_tope") \
+                        and wall - float(cfg_now.get("volumen_tope") or 0) < 2:
+                    state["limit_until"] = time.monotonic() + SHOW_LIMIT_S
             cfg = state["cfg"]
             muted, _ = lines(cfg, None)
             text_lines = list(muted)
-            if time.monotonic() < state["until"]:
+            mono = time.monotonic()
+            if mono < state["until"]:
                 text_lines += state.get("unmuted", [])
+            warn = mono < state.get("limit_until", 0)
+            if mono < state.get("vol_until", 0) or warn:
+                pct = conf.active_volume_percent(cfg)
+                bar = "▮" * round(pct / 10) + "▯" * (10 - round(pct / 10))
+                text_lines.append("🔊  " + t("Volumen {n} %", n=pct) + "  " + bar)
+            if warn:
+                text_lines.append("⚠  " + t("Nivel recomendado. Para subir más, confírmalo en Configuración."))
             text = "\n".join(text_lines) if cfg.get("overlay", True) else ""
             look = (cfg.get("tamano_texto"), cfg.get("alto_contraste"), cfg.get("daltonismo"))
             if look != state.get("look"):            # accesibilidad: tamaño, contraste y colores
@@ -106,7 +123,7 @@ class Overlay:
                 state["shown"] = text
                 if text:
                     pal = state["pal"]
-                    label.config(text=text, fg=pal["overlay_muted"] if muted else pal["overlay_on"])
+                    label.config(text=text, fg=pal["overlay_muted"] if muted or warn else pal["overlay_on"])
                     place()
                     win.deiconify()
                     win.attributes("-topmost", True)

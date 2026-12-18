@@ -150,7 +150,8 @@ SHORT_NAMES = {"PS": "PS", "panel": "panel táctil", "share": "Share", "options"
                "L1": "L1", "R1": "R1", "L2b": "L2", "R2b": "R2", "L3": "L3", "R3": "R3",
                "equis": "✕", "circulo": "○", "cuadrado": "□", "triangulo": "△",
                "arriba": "↑", "abajo": "↓", "izquierda": "←", "derecha": "→"}
-COMBO_WAIT_S = 0.18          # en modo mouse, cuánto se espera a ver si un botón empieza un atajo
+COMBO_WAIT_S = 0.18
+VOLUME_REPEAT_S = (0.45, 0.12)   # volumen manteniendo el atajo: primera repetición y las siguientes          # en modo mouse, cuánto se espera a ver si un botón empieza un atajo
 
 
 def combo_order(buttons):
@@ -213,6 +214,7 @@ class Mapper:
         pending = {}                     # botón -> momento en que se apretó (¿empieza un atajo?)
         prev = set()
         prev_mapped = set()              # botones ya tratados (no repetir la acción mientras se mantienen)
+        repeat_at = {}                   # atajo de volumen -> cuándo repetir el paso si se mantiene
         acc = [0.0, 0.0, 0.0]            # restos de movimiento y rueda
         last_touch = None
         t_prev = time.perf_counter()
@@ -239,6 +241,16 @@ class Mapper:
                 for key, need in combos.items():
                     if need <= pressed:
                         in_combo |= need
+                        if key in conf.VOLUME_SHORTCUTS:     # volumen: un paso, y se repite si se mantiene
+                            if not need <= prev:
+                                repeat_at[key] = now + VOLUME_REPEAT_S[0]
+                            elif now >= repeat_at.get(key, float("inf")):
+                                repeat_at[key] = now + VOLUME_REPEAT_S[1]
+                            else:
+                                continue
+                            cfg = conf.step_volume(conf.VOLUME_SHORTCUTS[key])
+                            cfg_mtime = conf.mtime()
+                            continue
                         if not need <= prev:
                             cfg = conf.load()            # lo último (la ventana o el menú pudieron cambiarlo)
                             cfg[key] = not cfg[key]

@@ -45,6 +45,11 @@ FAQ = [
         "En el control: panel táctil + L1 silencia el micrófono y panel táctil + R1 el audio (de fábrica; puedes grabar otras combinaciones en la pestaña Control, en «Atajos del control»).",
         "Mientras algo está silenciado aparece un cartel en una esquina de la pantalla.",
     ]),
+    ("Cómo subir o bajar el volumen", [
+        "En el control: panel táctil + R2 sube y panel táctil + L2 baja (mantenlos apretados para seguir subiendo o bajando).",
+        "O en la pestaña Audio, con la barra de Volumen del parlante o de los audífonos.",
+        "Para cuidar tu audición, los audífonos no pasan del nivel recomendado sin confirmarlo en esta ventana; la confirmación dura 20 horas.",
+    ]),
     ("El cartel de silenciado no se ve en un juego", [
         "Windows no deja dibujar encima de los juegos en pantalla completa exclusiva.",
         "En las opciones de video del juego elige «Ventana sin bordes» o «Pantalla completa (ventana)».",

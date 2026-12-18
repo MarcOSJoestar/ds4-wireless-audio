@@ -478,7 +478,12 @@ class SettingsWindow:
                                     {k: v["nombre"] for k, v in conf.HEADPHONE_PRESETS.items()},
                                     self.cfg["perfil_audifonos"])
         self.hp_vol = self.scale(hp, 1, t("Volumen:"), 0, 79, self.cfg["volumen_audifonos"])
-        self.hp_color = self.color(hp, 2, t("Color de la luz:"), self.cfg["color_audifonos"])
+        ttk.Label(hp, text=t("Recomendado: hasta {n}. Para subir más se pide confirmar, para cuidar tu audición.",
+                             n=conf.SAFE_HP_VOLUME), foreground=C["muted"], wraplength=520).grid(
+            row=2, column=0, columnspan=3, sticky="w")
+        self.hp_color = self.color(hp, 3, t("Color de la luz:"), self.cfg["color_audifonos"])
+        self._asking_volume = False
+        self.hp_vol.trace_add("write", lambda *_: self.check_high_volume())
 
         # General
         gen = ttk.LabelFrame(tab_gen, text=t("General"), padding=(10, 6))
@@ -605,8 +610,9 @@ class SettingsWindow:
         self.shortcuts = {k: list(v) for k, v in self.cfg["atajos"].items()}
         self.sc_labels = {}
         names = {"silenciar_mic": t("Silenciar micrófono"), "silenciar_audio": t("Silenciar audio"),
-                 "mouse_activo": t("Mouse y teclas")}
-        for r, key in enumerate(("silenciar_mic", "silenciar_audio", "mouse_activo")):
+                 "mouse_activo": t("Mouse y teclas"), "volumen_bajar": t("Bajar volumen"),
+                 "volumen_subir": t("Subir volumen")}
+        for r, key in enumerate(names):
             ttk.Label(sc, text=names[key] + ":").grid(row=r, column=0, sticky="w", pady=1)
             lab = ttk.Label(sc, font=("Segoe UI", 9, "bold"))
             lab.grid(row=r, column=1, sticky="w", padx=(8, 8))
@@ -616,9 +622,9 @@ class SettingsWindow:
             ttk.Button(sc, text=t("Quitar"), command=lambda k=key: self.set_shortcut(k, [])).grid(
                 row=r, column=3, padx=2, pady=1)
         ttk.Button(sc, text=t("Atajos predeterminados"), command=self.default_shortcuts).grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            row=len(names), column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.sc_note = ttk.Label(sc, text="", wraplength=600)
-        self.sc_note.grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self.sc_note.grid(row=len(names) + 1, column=0, columnspan=4, sticky="w", pady=(4, 0))
         self.capture = None          # {"key", "best", "until"} mientras se graba una combinación
         self.refresh_shortcuts()
         self.prev_buttons = set()
@@ -692,6 +698,33 @@ class SettingsWindow:
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
+
+    # Volumen alto en audífonos: pedir confirmación (como los celulares)
+    def check_high_volume(self):
+        if self._asking_volume or self.hp_vol.get() <= conf.SAFE_HP_VOLUME or conf.high_volume_ok(self.cfg):
+            return
+        self._asking_volume = True
+        self.root.after_idle(self.ask_high_volume)
+
+    def ask_high_volume(self):
+        from tkinter import messagebox
+        ok = messagebox.askyesno(
+            t("Volumen alto"),
+            t("Escuchar a un volumen alto durante mucho tiempo puede dañar tu audición.") + "\n\n" +
+            t("¿Subir el volumen de los audífonos por encima del nivel recomendado? "
+              "(Se vuelve a preguntar dentro de {h} horas.)", h=conf.HIGH_VOLUME_HOURS),
+            icon="warning", default="no", parent=self.root)
+        if ok:                               # guardar ya (collect() parte de self.cfg: no lo vería como cambio)
+            cfg = self.collect()
+            cfg["volumen_alto_hasta"] = time.time() + conf.HIGH_VOLUME_HOURS * 3600
+            try:
+                conf.save(cfg)
+                self.cfg, self._my_mtime = cfg, conf.mtime()
+            except OSError as exc:
+                self.note.config(text=t("No se pudo guardar: {e}", e=exc), foreground=C["error"])
+        else:
+            self.hp_vol.set(conf.SAFE_HP_VOLUME)
+        self._asking_volume = False
 
     # Atajos
     def combo_label(self, key):
@@ -969,9 +1002,10 @@ class SettingsWindow:
         return saved if saved and saved.lower() in chosen.lower() else chosen
 
     def schedule_apply(self):
-        if self._pending:
-            self.root.after_cancel(self._pending)
-        self._pending = self.root.after(150, self.apply)
+        # Como mucho cada 80 ms, también mientras se arrastra un control (antes se esperaba a soltarlo y el
+        # volumen cambiaba de golpe al final). apply() lee los valores al momento de correr: guarda el último.
+        if not self._pending:
+            self._pending = self.root.after(80, self.apply)
 
     def apply(self):
         self._pending = None
@@ -1097,6 +1131,12 @@ class SettingsWindow:
                     if bool(ext_cfg[key]) != bool(var.get()):
                         self.cfg[key] = ext_cfg[key]
                         var.set(ext_cfg[key])
+                for key in ("volumen_cambio", "volumen_tope"):       # sin control en la ventana: no pisarlos
+                    self.cfg[key] = ext_cfg[key]
+                for key, var in (("volumen_parlante", self.spk_vol), ("volumen_audifonos", self.hp_vol)):
+                    if int(ext_cfg[key]) != int(var.get()):          # subido o bajado con el control
+                        self.cfg[key] = ext_cfg[key]
+                        var.set(int(ext_cfg[key]))
         peak, m.peak = m.peak, 0.0
         now = time.monotonic()
         level = peak if m.active else 0.0

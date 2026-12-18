@@ -4,6 +4,7 @@ Se guarda en %LOCALAPPDATA%\\DS4Audio\\config.json.
 """
 import json
 import os
+import time
 
 CONFIG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))), "DS4Audio")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
@@ -28,7 +29,7 @@ DEFAULTS = {
     "perfil_parlante": "sin_cortes",
     "perfil_audifonos": "calidad",
     "volumen_parlante": 64,      # 0-79
-    "volumen_audifonos": 67,     # 0-79
+    "volumen_audifonos": 60,     # 0-79 (por encima de SAFE_HP_VOLUME hay que confirmarlo)
     "ganancia": 0.7,             # antes de codificar; menos = menos saturación
     "color_parlante": "00C000",
     "color_audifonos": "C000FF",
@@ -58,10 +59,21 @@ DEFAULTS = {
     # Atajos del control: opción que se alterna -> botones que hay que apretar juntos ([] = sin atajo).
     # Sin PS por defecto: Steam usa PS + botón para sus propios atajos.
     "atajos": None,
-    "atajos_pausa": 0,           # hasta cuándo (time.time()) no se disparan: la ventana está grabando uno
+    "atajos_pausa": 0,
+    "volumen_alto_hasta": 0,     # time.time() hasta el que vale la confirmación de volumen alto (audífonos)
+    "volumen_cambio": 0,         # time.time() del último cambio de volumen con el control (para el cartel)
+    "volumen_tope": 0,           # time.time() en que el control quiso pasar el nivel recomendado sin confirmar           # hasta cuándo (time.time()) no se disparan: la ventana está grabando uno
 }
 DEFAULT_SHORTCUTS = {"silenciar_mic": ["panel", "L1"], "silenciar_audio": ["panel", "R1"],
-                     "mouse_activo": ["panel", "options"]}
+                     "mouse_activo": ["panel", "options"],
+                     "volumen_bajar": ["panel", "L2b"], "volumen_subir": ["panel", "R2b"]}
+VOLUME_SHORTCUTS = {"volumen_bajar": -1, "volumen_subir": 1}    # no se alternan: suben o bajan un paso
+VOLUME_STEP = 4                  # de 0-79 (~5 %)
+
+# Cuidado del oído (como los celulares, norma EN 50332): pasar de este volumen en los audífonos pide
+# confirmación, que vale HIGH_VOLUME_HOURS. Sin confirmar, el envío no pasa de aquí.
+SAFE_HP_VOLUME = 60              # de 79 (~75 %)
+HIGH_VOLUME_HOURS = 20
 IDLE_MINUTES = (1, 5, 10, 15, 20, 30, 45, 60)
 
 # Prueba de micrófono: la ventana escribe aquí el puerto UDP donde quiere recibir las tramas SBC y lo
@@ -120,8 +132,43 @@ def speaker_volume(cfg):
     return 0 if cfg.get("silenciar_audio") else max(0, min(79, int(cfg["volumen_parlante"])))
 
 
+def high_volume_ok(cfg):
+    """¿Está vigente la confirmación de volumen alto en los audífonos?"""
+    return time.time() < float(cfg.get("volumen_alto_hasta") or 0)
+
+
 def headphone_volume(cfg):
-    return 0 if cfg.get("silenciar_audio") else max(0, min(79, int(cfg["volumen_audifonos"])))
+    if cfg.get("silenciar_audio"):
+        return 0
+    vol = max(0, min(79, int(cfg["volumen_audifonos"])))
+    return vol if high_volume_ok(cfg) else min(vol, SAFE_HP_VOLUME)
+
+
+def step_volume(direction):
+    """Subir (1) o bajar (-1) un paso el volumen de la salida en uso (audífonos o parlante). Devuelve la config.
+    Sin confirmación, los audífonos no pasan del nivel recomendado (y se anota para avisar en pantalla)."""
+    cfg = load()
+    info = stream_info() or {}
+    key = "volumen_audifonos" if info.get("salida") == "audifonos" else "volumen_parlante"
+    cur = max(0, min(79, int(cfg[key])))
+    limit = 79
+    if key == "volumen_audifonos" and not high_volume_ok(cfg):
+        limit = SAFE_HP_VOLUME
+        cur = min(cur, limit)
+    new = max(0, min(limit, cur + direction * VOLUME_STEP))
+    if direction > 0 and cur + VOLUME_STEP > limit:
+        cfg["volumen_tope"] = time.time()
+    cfg[key] = new
+    cfg["volumen_cambio"] = time.time()
+    save(cfg)
+    return cfg
+
+
+def active_volume_percent(cfg):
+    """Volumen efectivo (%) de la salida en uso, para mostrarlo en pantalla."""
+    info = stream_info() or {}
+    vol = headphone_volume(cfg) if info.get("salida") == "audifonos" else speaker_volume(cfg)
+    return round(vol * 100 / 79)
 
 
 def mic_gain(cfg):

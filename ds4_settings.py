@@ -54,6 +54,11 @@ def audio_inputs():
         return []
 
 
+def shown_input(name):
+    """El cable virtual se muestra con un nombre claro (en la lista se guarda su nombre real)."""
+    return t("Audio de Windows (recomendado)") if "cable output" in (name or "").lower() else name
+
+
 def controller_status():
     try:
         from probe_ds4 import find_ds4_path
@@ -496,10 +501,10 @@ class SettingsWindow:
         self.gain = self.scale(gen, 0, t("Ganancia (menos = menos saturación):"), 30, 100,
                                round(self.cfg["ganancia"] * 100), suffix=" %")
         self.bright = self.scale(gen, 1, t("Brillo de la luz (0 = apagada):"), 0, 100, self.cfg["brillo"], suffix=" %")
-        inputs = audio_inputs()
-        current = next((n for n in inputs if self.cfg["entrada"].lower() in n.lower()), self.cfg["entrada"])
+        self.inputs = {shown_input(n): n for n in audio_inputs()}        # texto mostrado -> nombre real
         ttk.Label(gen, text=t("Capturar audio de:")).grid(row=2, column=0, sticky="w", pady=3)
-        self.input = tk.StringVar(value=current)
+        self.input = tk.StringVar(value=self.input_shown(self.cfg["entrada"]))
+        inputs = list(self.inputs)
         ttk.Combobox(gen, textvariable=self.input, values=inputs, width=42, state="readonly" if inputs else "normal"
                      ).grid(row=2, column=1, columnspan=2, sticky="w", pady=3)
         self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
@@ -993,7 +998,7 @@ class SettingsWindow:
 
     # Acciones
     def reset(self):
-        self.load_values(dict(conf.DEFAULTS, entrada=self.input.get() or conf.DEFAULTS["entrada"]))
+        self.load_values(dict(conf.DEFAULTS, entrada=self.input_value()))
     def collect(self):
         return {
             **self.cfg,                      # claves sin control en la ventana (p. ej. nombre_salida)
@@ -1041,9 +1046,15 @@ class SettingsWindow:
     def action_key(self, shown):
         return next((k for k, v in self.actions.items() if v == shown), "(nada)")
 
+    def input_shown(self, saved):
+        """Texto de la lista para lo guardado (que puede ser solo el comienzo del nombre, p. ej. 'CABLE Output')."""
+        real = next((n for n in self.inputs.values() if saved.lower() in n.lower()), saved)
+        return shown_input(real)
+
     def input_value(self):
         """Conserva el texto guardado si sigue apuntando al mismo dispositivo (p. ej. 'CABLE Output')."""
-        chosen = self.input.get() or conf.DEFAULTS["entrada"]
+        shown = self.input.get()
+        chosen = self.inputs.get(shown, shown) or conf.DEFAULTS["entrada"]
         saved = self.cfg["entrada"]
         return saved if saved and saved.lower() in chosen.lower() else chosen
 
@@ -1100,7 +1111,7 @@ class SettingsWindow:
         for var, key in ((self.spk_color, "color_parlante"), (self.hp_color, "color_audifonos")):
             var.set(d[key])
             var.swatch.config(bg="#" + d[key])
-        self.input.set(d["entrada"])
+        self.input.set(self.input_shown(d["entrada"]))
         self.mic_gain.set(d["ganancia_mic"])
         self.idle_on.set(bool(d["apagado_auto"]))
         self.idle_min.set(str(d["apagado_min"]))

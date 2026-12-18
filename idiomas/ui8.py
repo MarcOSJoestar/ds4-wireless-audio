@@ -184,4 +184,10 @@ T = {
         "Med profilen ”Anpassad” väljer du vad varje knapp gör.",
         "W profilu „Własny” wybierzesz, co robi każdy przycisk.",
         "“Özel” profilde her düğmenin ne yapacağını seçebilirsiniz."),
+    # Nombre claro del cable virtual en «Capturar audio de»
+    "Audio de Windows (recomendado)": (
+        "Windows audio (recommended)", "Áudio do Windows (recomendado)", "Audio de Windows (recommandé)",
+        "Windows-Audio (empfohlen)", "Audio di Windows (consigliato)", "Windows のオーディオ（推奨）",
+        "Windows 音频（推荐）", "Windows 오디오 (권장)", "Звук Windows (рекомендуется)", "เสียงของ Windows (แนะนำ)",
+        "Windows-ljud (rekommenderas)", "Dźwięk systemu Windows (zalecany)", "Windows sesi (önerilen)"),
 }

@@ -475,6 +475,9 @@ class SettingsWindow:
         self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
         ttk.Checkbutton(gen, text="Iniciar con Windows", variable=self.startup).grid(row=3, column=0, columnspan=3,
                                                                                     sticky="w", pady=(6, 0))
+        self.rename = tk.BooleanVar(value=bool(self.cfg["renombrar_salida"]))
+        ttk.Checkbutton(gen, text=f"Mostrar el cable en Windows como «{self.cfg['nombre_salida']} (DualShock 4)»",
+                        variable=self.rename).grid(row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
         ttk.Checkbutton(gen, text="Mostrar avisos (DS4 detectado, desconectado, apagado, modo mouse)",
                         variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
@@ -611,7 +614,7 @@ class SettingsWindow:
         self._pending = None
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
-                    self.notif, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
+                    self.notif, self.rename, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -675,6 +678,7 @@ class SettingsWindow:
             "apagado_auto": bool(self.idle_on.get()),
             "apagado_min": int(self.idle_min.get() or conf.DEFAULTS["apagado_min"]),
             "notificaciones": bool(self.notif.get()),
+            "renombrar_salida": bool(self.rename.get()),
             "silenciar_audio": bool(self.mute_audio.get()),
             "silenciar_mic": bool(self.mute_mic.get()),
             "mouse_activo": bool(self.m_on.get()),
@@ -716,6 +720,9 @@ class SettingsWindow:
         if cfg == self.cfg:
             return
         restart = any(cfg[k] != self.cfg[k] for k in ("modo", "perfil_parlante", "perfil_audifonos", "entrada"))
+        if cfg["renombrar_salida"] != self.cfg["renombrar_salida"]:
+            import ds4_devname
+            ds4_devname.apply(cfg)
         try:
             conf.save(cfg)
         except OSError as exc:
@@ -748,6 +755,7 @@ class SettingsWindow:
         self.idle_on.set(bool(d["apagado_auto"]))
         self.idle_min.set(str(d["apagado_min"]))
         self.notif.set(bool(d["notificaciones"]))
+        self.rename.set(bool(d["renombrar_salida"]))
         self.mute_audio.set(bool(d["silenciar_audio"]))
         self.mute_mic.set(bool(d["silenciar_mic"]))
         self.m_on.set(bool(d["mouse_activo"]))

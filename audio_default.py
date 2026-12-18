@@ -68,9 +68,22 @@ def set_default_output(device_id):
     return ok
 
 
+def _cable_guids():
+    try:
+        from ds4_devname import cable_endpoints
+        return [ep[0] for ep in cable_endpoints()]
+    except Exception:  # noqa: BLE001 - sin registro legible: solo por nombre
+        return []
+
+
 def find_cable_output():
-    """La entrada del cable de VB-Audio (aunque la renombres, conserva '(VB-Audio Virtual Cable)')."""
+    """La entrada del cable de VB-Audio, la reconoce por su driver aunque esté renombrada."""
     import soundcard as sc
+    from ds4_devname import main_cable
+    ep = main_cable()
+    for spk in sc.all_speakers():
+        if ep and ep[0] in spk.id.lower():
+            return spk.id, spk.name
     for spk in sc.all_speakers():
         name = spk.name.lower()
         if "vb-audio virtual cable" in name and "16" not in name:
@@ -78,8 +91,11 @@ def find_cable_output():
     return None
 
 
-def is_cable(name):
-    return "vb-audio" in name.lower()
+def is_cable(name, dev_id=None):
+    """¿Es una salida del cable virtual? Por id (sirve aunque esté renombrada) o por nombre."""
+    if "vb-audio" in name.lower():
+        return True
+    return bool(dev_id) and any(g in dev_id.lower() for g in _cable_guids())
 
 
 if __name__ == "__main__":

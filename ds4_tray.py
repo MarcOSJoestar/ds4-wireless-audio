@@ -228,12 +228,17 @@ def switch_to_cable():
     import json
     import audio_default as ad
     try:
+        try:
+            import ds4_devname
+            ds4_devname.apply(ds4_config.load())    # «Audífonos Wireless DS4» en vez de «CABLE Input»
+        except Exception as exc:  # noqa: BLE001 - el nombre es cosmético
+            log(f"No se pudo renombrar la salida: {exc!r}")
         cable = ad.find_cable_output()
         if not cable:
             log("No encontré VB-Cable; no cambio la salida de Windows")
             return False
         cur_id, cur_name = ad.current_output()
-        if not ad.is_cable(cur_name):   # si ya era el cable (cierre anterior abrupto), conservar lo guardado
+        if not ad.is_cable(cur_name, cur_id):   # si ya era el cable (cierre anterior abrupto), conservar lo guardado
             os.makedirs(LOG_DIR, exist_ok=True)
             with open(PREV_OUTPUT, "w", encoding="utf-8") as f:
                 json.dump({"id": cur_id, "nombre": cur_name}, f, ensure_ascii=False)
@@ -249,7 +254,7 @@ def restore_output():
     import audio_default as ad
     try:
         cur_id, cur_name = ad.current_output()
-        if not ad.is_cable(cur_name):
+        if not ad.is_cable(cur_name, cur_id):
             return              # la cambiaste tú mientras corría: respetarla
         prev = None
         if os.path.exists(PREV_OUTPUT):
@@ -258,7 +263,7 @@ def restore_output():
         import soundcard as sc
         ids = {s.id: s.name for s in sc.all_speakers()}
         if not prev or prev["id"] not in ids:   # ya no existe: la primera salida real
-            real = [(i, n) for i, n in ids.items() if not ad.is_cable(n)]
+            real = [(i, n) for i, n in ids.items() if not ad.is_cable(n, i)]
             if not real:
                 return
             prev = {"id": real[0][0], "nombre": real[0][1]}

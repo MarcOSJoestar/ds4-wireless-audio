@@ -73,6 +73,15 @@ def controller_status():
 
 PAD_W, PAD_H = 440, 210
 OFF, EDGE = "#d6d6d6", "#9a9a9a"
+# Botones sobre la foto ds4.png (píxeles de la imagen original de 1024): forma, centro x, centro y, radio x, radio y.
+PHOTO_W, PHOTO_TOP = 330, 28          # ancho de la foto en la ventana; espacio arriba para L2/R2
+PHOTO_BUTTONS = {"arriba": ("r", 200, 312, 30, 30), "abajo": ("r", 200, 438, 30, 30),
+                 "izquierda": ("r", 137, 375, 30, 30), "derecha": ("r", 263, 375, 30, 30),
+                 "triangulo": ("o", 830, 300, 38, 38), "circulo": ("o", 905, 375, 38, 38),
+                 "equis": ("o", 830, 450, 38, 38), "cuadrado": ("o", 757, 375, 38, 38),
+                 "share": ("r", 310, 272, 18, 18), "options": ("r", 720, 272, 18, 18), "PS": ("o", 515, 520, 22, 22),
+                 "panel": ("r", 515, 316, 167, 94), "L1": ("r", 208, 208, 50, 25), "R1": ("r", 818, 208, 50, 25),
+                 "L3": ("o", 348, 505, 75, 75), "R3": ("o", 683, 505, 75, 75)}
 FACE_COLORS = {"triangulo": "#2bb673", "circulo": "#e5484d", "equis": "#3b82f6", "cuadrado": "#d36ac2"}
 REC_MAX_S = 60
 METER_W = 220
@@ -1248,6 +1257,15 @@ class SettingsWindow:
         ttk.Label(box, text=t("Muchos juegos de Xbox Game Pass, Epic Games y emuladores solo reconocen el control "
                               "de Xbox. Con esto, tu DS4 se presenta como uno, sin perder el audio ni el micrófono."),
                   foreground=C["hint"], wraplength=600).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        import ds4_images
+        pics = [ds4_images.photo("ds4.png", 120), ds4_images.photo("xbox.png", 120)]
+        if all(pics):                                     # tu DS4 → se presenta como un control de Xbox
+            art = ttk.Frame(box)
+            art.grid(row=0, column=2, rowspan=4, sticky="ne", padx=(12, 0))
+            ttk.Label(art, image=pics[0]).pack(side="left")
+            ttk.Label(art, text="→", font=("Segoe UI", 18)).pack(side="left", padx=6)
+            ttk.Label(art, image=pics[1]).pack(side="left")
+            art.pics = pics
         self.x_on = tk.BooleanVar(value=bool(self.cfg["xbox_activo"]))
         self.x_rumble = tk.BooleanVar(value=bool(self.cfg["xbox_vibracion"]))
         self.x_panel = tk.BooleanVar(value=bool(self.cfg["xbox_panel"]))
@@ -1885,6 +1903,13 @@ class SettingsWindow:
 
     # Prueba del control
     def draw_pad(self):
+        import ds4_images
+        size, box = ds4_images.size_for("ds4.png", PHOTO_W), ds4_images.crop_box("ds4.png")
+        img = ds4_images.photo("ds4.png", PHOTO_W) if size and box else None
+        self.pad_photo = None
+        if img:
+            self.draw_pad_photo(img, size, box)
+            return
         c, it = self.pad, {}
         body = C["pad_body"]
         c.create_oval(20, 60, 150, 205, fill=body, outline="")
@@ -1920,7 +1945,56 @@ class SettingsWindow:
             it[name + "dot"] = c.create_oval(cx - 8, 142, cx + 8, 158, fill=C["pad_dot"], outline="")
         self.pad_items = it
 
+    def draw_pad_photo(self, img, size, box):
+        """El control dibujado con la foto: las marcas aparecen sobre cada botón solo mientras se aprieta."""
+        c, it = self.pad, {}
+        ox = (PAD_W - size[0]) // 2
+        sc = size[0] / (box[2] - box[0])
+        c.config(height=PHOTO_TOP + size[1])
+        c.create_image(ox, PHOTO_TOP, image=img, anchor="nw")
+
+        def xy(x, y):
+            return ox + (x - box[0]) * sc, PHOTO_TOP + (y - box[1]) * sc
+        self.pad_xy, self.pad_sc = xy, sc
+        for name, (shape, x, y, rx, ry) in PHOTO_BUTTONS.items():
+            (x0, y0), (x1, y1) = xy(x - rx, y - ry), xy(x + rx, y + ry)
+            make = c.create_rectangle if shape == "r" else c.create_oval
+            it[name] = make(x0, y0, x1, y1, outline=FACE_COLORS.get(name, C["pad_on"]), width=3, state="hidden")
+        for side, x in (("L", 208), ("R", 818)):          # gatillos: barra arriba de cada uno
+            cx = xy(x, 0)[0]
+            c.create_rectangle(cx - 22, 4, cx + 22, 22, fill=OFF, outline=EDGE)
+            it[side + "2bar"] = c.create_rectangle(cx - 22, 4, cx - 22, 22, fill=C["pad_on"], width=0, state="hidden")
+            c.create_text(cx, 13, text=side + "2", font=("Segoe UI", -9), fill="#202124")
+            it[side + "2x"] = cx - 22
+        for name in ("L3", "R3"):                         # punto que sigue al stick
+            _, x, y, _, _ = PHOTO_BUTTONS[name]
+            cx, cy = xy(x, y)
+            it[name + "dot"] = c.create_oval(cx - 5, cy - 5, cx + 5, cy + 5, fill=C["pad_on"], outline="#202124")
+        self.pad_items = it
+        self.pad_photo = img
+
+    def update_pad_photo(self, st):
+        c, it = self.pad, self.pad_items
+        pressed = st["botones"] if st else set()
+        for name in PHOTO_BUTTONS:
+            c.itemconfig(it[name], state="normal" if name in pressed else "hidden")
+        for side in ("L", "R"):
+            v = st[side.lower() + "2"] if st else 0
+            x0 = it[side + "2x"]
+            c.coords(it[side + "2bar"], x0, 4, x0 + 44 * v / 255, 22)
+            c.itemconfig(it[side + "2bar"], state="normal" if v > 2 else "hidden")
+        reach = 40 * self.pad_sc                       # cuánto se mueve el punto (en la foto, ~el borde del stick)
+        for name, kx, ky in (("L3", "lx", "ly"), ("R3", "rx", "ry")):
+            _, x, y, _, _ = PHOTO_BUTTONS[name]
+            cx, cy = self.pad_xy(x, y)
+            dx = (st[kx] - 128) / 128 * reach if st else 0
+            dy = (st[ky] - 128) / 128 * reach if st else 0
+            c.coords(it[name + "dot"], cx + dx - 5, cy + dy - 5, cx + dx + 5, cy + dy + 5)
+
     def update_pad(self, st):
+        if self.pad_photo:
+            self.update_pad_photo(st)
+            return
         c, it = self.pad, self.pad_items
         pressed = st["botones"] if st else set()
         for name in ("arriba", "abajo", "izquierda", "derecha", "L1", "R1", "share", "options", "panel", "PS",

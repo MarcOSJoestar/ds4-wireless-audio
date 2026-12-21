@@ -197,23 +197,36 @@ class Mirror:
         self.path = path
         self.h = open_ds4(path)
         enable_full_mode(self.h)
-        self.queue = collections.deque(maxlen=12)       # si se atrasa, se pierde lo más viejo
+        self.queue = collections.deque(maxlen=12)       # audio: si se atrasa, se pierde lo más viejo
+        self.control = None             # bloque de control pendiente: nunca se descarta, va antes que el audio
         self.ready = threading.Event()
         self.dead = False
+        self.dropped = self.sent = self.controls = 0
         threading.Thread(target=self._run, daemon=True).start()
 
-    def put(self, data):
-        if not self.dead:
+    def put(self, data, control=False):
+        if self.dead:
+            return
+        if control:
+            self.control = data
+        else:
+            if len(self.queue) == self.queue.maxlen:
+                self.dropped += 1
             self.queue.append(data)
-            self.ready.set()
+        self.ready.set()
 
     def _run(self):
         written = wintypes.DWORD()
         while not self.dead:
             self.ready.wait(0.5)
             self.ready.clear()
-            while self.queue and not self.dead:
-                data = self.queue.popleft()
+            while (self.queue or self.control) and not self.dead:
+                if self.control is not None:
+                    data, self.control = self.control, None
+                    self.controls += 1
+                else:
+                    data = self.queue.popleft()
+                    self.sent += 1
                 if not k32.WriteFile(self.h, data, len(data), ctypes.byref(written), None):
                     print(f"{time.strftime('%H:%M:%S')} Segundo control: no responde (¿se apagó?)")
                     self.close()
@@ -221,6 +234,8 @@ class Mirror:
     def close(self):
         if not self.dead:
             self.dead = True
+            print(f"Segundo control: {self.sent} reportes de audio, {self.dropped} descartados, "
+                  f"{self.controls} bloques de control")
             k32.CloseHandle(self.h)
 
 
@@ -405,7 +420,7 @@ def main():
                 r2[23] = 0
                 r2[8:11] = ctl2["rgb"]
                 r2[7], r2[6] = ctl2["strong"], ctl2["weak"]
-            m.put(with_crc(r2))
+            m.put(with_crc(r2), control=r2[0] == 0x11)
         return k32.WriteFile(h, data, len(data), ctypes.byref(written), None)
 
     ctrl = control_block(args.vol, tuple(bytes.fromhex(args.rgb)))   # color = audio activo

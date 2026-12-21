@@ -208,6 +208,7 @@ class RumbleOut:
     def _new_direct(self):
         from tone_test import control_block
         self.direct = control_block(0x40, self.rgb)
+        self.direct[3] = 0x03      # solo vibración y luz: no tocar los volúmenes (los maneja el envío de audio)
 
     def _write(self):
         import ctypes

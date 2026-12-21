@@ -520,10 +520,8 @@ def main():
                     except SystemExit:
                         pass
                 if mirror[0]:
-                    rgb = light2(live_cfg)
-                    if rgb != ctl2["rgb"] or cur is not mirror[0]:
-                        ctl2["rgb"] = rgb
-                        send(ctrl)
+                    ctl2["rgb"] = light2(live_cfg)
+                    send(ctrl)       # cada 3 s: luz y volúmenes (parlante en 0) aunque otro programa los cambie
                 if (cur is None) != (mirror[0] is None):
                     ds4_config.write_stream_info(cmd_sock.getsockname()[1], output_kind,
                                                  mirror[0].path if mirror[0] else None)

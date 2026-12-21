@@ -283,11 +283,34 @@ class Supervisor:
         self.stop_stream()
         restore_controller()
         restore_output()
+        close_settings_window()
         log("DS4 Wireless Audio cerrado")
         icon.stop()
 
 
 _mutex = None
+
+
+def close_settings_window():
+    """Cerrar la ventana de configuración si está abierta (es otro proceso): como apretar su X."""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    k32.OpenMutexW.restype = wintypes.HANDLE
+    m = k32.OpenMutexW(0x00100000, False, "Local\\DS4WirelessAudio_Configuracion")   # SYNCHRONIZE
+    if not m:
+        return                                         # no hay ventana abierta
+    k32.CloseHandle(m)
+    try:
+        with open(os.path.join(LOG_DIR, "ventana_configuracion.txt"), encoding="utf-8") as f:
+            hwnd = int(f.read().strip())
+    except (OSError, ValueError):
+        return
+    cls = ctypes.create_unicode_buffer(64)
+    u32.GetClassNameW(wintypes.HWND(hwnd), cls, 64)
+    if u32.IsWindow(wintypes.HWND(hwnd)) and cls.value == "TkTopLevel":   # que sea nuestra ventana (Tk)
+        u32.PostMessageW(wintypes.HWND(hwnd), 0x0010, 0, 0)               # WM_CLOSE
+        log("Ventana de configuración cerrada")
 
 
 PREV_OUTPUT = os.path.join(LOG_DIR, "salida_anterior.json")

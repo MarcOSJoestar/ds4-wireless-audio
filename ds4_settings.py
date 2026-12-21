@@ -612,6 +612,11 @@ class SettingsWindow:
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
         ttk.Checkbutton(gen, text=t("Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, modo mouse)"),
                         variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.move_apps = tk.BooleanVar(value=bool(self.cfg["mover_audio_apps"]))
+        self.check_tip(gen, 8, t("Pasar al control el audio de los programas que ya estaban abiertos"), self.move_apps,
+                       t("Al abrir DS4 Wireless Audio, los programas que ya sonaban por los parlantes se pasan al "
+                         "control. Algunos juegos no se dejan mover: en ese caso te avisa cuál reiniciar. Para "
+                         "evitarlo, abre DS4 Wireless Audio antes que el juego (o márcala para iniciar con Windows)."))
 
         # Apagado automático
         pw = ttk.LabelFrame(tab_gen, text=t("Apagado del control"), padding=(10, 6))
@@ -797,7 +802,7 @@ class SettingsWindow:
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
-                    self.x_on, self.x_rumble, self.x_panel):
+                    self.x_on, self.x_rumble, self.x_panel, self.move_apps):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -890,6 +895,18 @@ class SettingsWindow:
                 self.set_shortcut(key, combo_order(cap["best"]))
 
     # Accesibilidad
+    def check_tip(self, parent, row, text, var, tip):
+        """Casilla con su explicación (al pasar el mouse por ella o por el ⓘ)."""
+        fr = ttk.Frame(parent)
+        fr.grid(row=row, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        cb = ttk.Checkbutton(fr, text=text, variable=var)
+        cb.pack(side="left")
+        info = ttk.Label(fr, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
+        info.pack(side="left", padx=(6, 0))
+        Tooltip(cb, tip)
+        Tooltip(info, tip)
+        return fr
+
     # Control de Xbox virtual (ds4_xbox.py: lo crea la bandeja)
     def build_xbox(self, tab):
         box = ttk.LabelFrame(tab, text=t("Control de Xbox para juegos fuera de Steam"), padding=(10, 6))
@@ -912,14 +929,7 @@ class SettingsWindow:
                "Los atajos con el panel (por ejemplo panel + L1) siguen funcionando.")),
         )
         for r, (var, text, tip) in enumerate(options, start=1):
-            row = ttk.Frame(box)
-            row.grid(row=r, column=0, columnspan=2, sticky="w", pady=1)
-            cb = ttk.Checkbutton(row, text=text, variable=var)
-            cb.pack(side="left")
-            info = ttk.Label(row, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
-            info.pack(side="left", padx=(6, 0))
-            Tooltip(cb, tip)
-            Tooltip(info, tip)
+            self.check_tip(box, r, text, var, tip)
         self.x_status = ttk.Label(box, text="", wraplength=600)
         self.x_status.grid(row=len(options) + 1, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self._x_shown = None
@@ -1197,6 +1207,7 @@ class SettingsWindow:
             "mouse_velocidad": int(self.m_speed.get()),
             "mouse_botones": {k: self.action_key(v.get()) for k, v in self.m_map.items()
                               if self.action_key(v.get()) != "(nada)"},
+            "mover_audio_apps": bool(self.move_apps.get()),
             "xbox_activo": bool(self.x_on.get()),
             "xbox_vibracion": bool(self.x_rumble.get()),
             "xbox_panel": bool(self.x_panel.get()),
@@ -1301,6 +1312,7 @@ class SettingsWindow:
         for k, var in self.m_map.items():
             var.set(self.actions.get(mapping.get(k, "(nada)"), t("(nada)")))
         self.m_preset.set(self.presets[preset_of(dict(d, mouse_botones=mapping))])
+        self.move_apps.set(bool(d["mover_audio_apps"]))
         self.x_on.set(bool(d["xbox_activo"]))
         self.x_rumble.set(bool(d["xbox_vibracion"]))
         self.x_panel.set(bool(d["xbox_panel"]))

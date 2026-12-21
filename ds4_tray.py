@@ -277,7 +277,8 @@ PREV_OUTPUT = os.path.join(LOG_DIR, "salida_anterior.json")
 
 
 def switch_to_cable():
-    """Guardar la salida actual de Windows y poner el cable virtual como predeterminado."""
+    """Guardar la salida actual de Windows y poner el cable virtual como predeterminado.
+    Devuelve (id anterior, nombre anterior, id del cable) si cambió la salida, False si falta VB-Cable."""
     import json
     import audio_default as ad
     try:
@@ -297,8 +298,36 @@ def switch_to_cable():
                 json.dump({"id": cur_id, "nombre": cur_name}, f, ensure_ascii=False)
         if ad.set_default_output(cable[0]):
             log(f"Salida de Windows: {cable[1]} (antes: {cur_name})")
+            if not ad.is_cable(cur_name, cur_id):
+                return cur_id, cur_name, cable[0]
     except Exception as exc:  # noqa: BLE001
         log(f"No se pudo cambiar la salida de Windows: {exc!r}")
+    return None
+
+
+def move_open_apps(sup, switched):
+    """Programas abiertos antes que nosotros que siguen sonando por la salida anterior: intentar pasarlos al
+    control y, si no se dejan (muchos juegos eligen la salida solo al abrirse), avisar que hay que reiniciarlos."""
+    if not switched or not ds4_config.load().get("mover_audio_apps", True):
+        return
+    prev_id, prev_name, cable_id = switched
+    time.sleep(2)                      # que los programas que siguen solos a Windows alcancen a cambiarse
+    try:
+        import audio_apps
+        moved, stuck = audio_apps.move_apps(prev_id, cable_id, log=log)
+    except Exception as exc:  # noqa: BLE001 - es una ayuda: nunca tumbar la bandeja
+        log(f"No se pudo revisar el audio de los programas abiertos: {exc!r}")
+        return
+    if moved:
+        log(f"Audio pasado al control: {', '.join(moved)}")
+    if stuck:
+        log(f"Siguen sonando por {prev_name}: {', '.join(stuck)}")
+        names = ", ".join(dict.fromkeys(stuck))
+        msg = t("{programa} se abrió antes que DS4 Wireless Audio y sigue sonando por {salida}. Reinícialo para "
+                "escucharlo en el control.", programa=names, salida=prev_name) if len(set(stuck)) == 1 else \
+            t("{programas} se abrieron antes que DS4 Wireless Audio y siguen sonando por {salida}. Reinícialos "
+              "para escucharlos en el control.", programas=names, salida=prev_name)
+        sup.notify(msg)
 
 
 def restore_output():
@@ -358,7 +387,8 @@ def single_instance():
 def main():
     if not single_instance():
         return
-    if switch_to_cable() is False:
+    switched = switch_to_cable()
+    if switched is False:
         # Sin VB-Cable no hay de dónde tomar el audio de Windows: avisar y no quedar a medias.
         ctypes.windll.user32.MessageBoxW(
             None, t("No está instalado VB-Cable (el cable de audio virtual que usa DS4 Wireless Audio).") + "\n\n" +
@@ -366,6 +396,7 @@ def main():
               "DS4 Wireless Audio."), "DS4 Wireless Audio", 0x30)
         return
     sup = Supervisor()
+    threading.Thread(target=move_open_apps, args=(sup, switched), daemon=True).start()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),
         pystray.MenuItem(lambda item: "🔋 " + sup.battery_text(), None, enabled=False,

@@ -35,7 +35,7 @@ if (-not (Test-Path (Join-Path $src "$app.exe"))) {
 }
 
 # Lo que ya hizo una instalación anterior (al reinstalar no hay que olvidar que VB-Cable lo pusimos nosotros).
-$info = [ordered]@{ version = '1.0'; fecha = (Get-Date -Format 'yyyy-MM-dd HH:mm'); vbcable_instalado_por_nosotros = $false
+$info = [ordered]@{ version = '2.0'; fecha = (Get-Date -Format 'yyyy-MM-dd HH:mm'); vbcable_instalado_por_nosotros = $false
                     vigembus_instalado_por_nosotros = $false }
 if (Test-Path $marker) {
     try {

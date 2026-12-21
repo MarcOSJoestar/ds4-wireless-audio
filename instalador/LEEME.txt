@@ -38,14 +38,23 @@ Configuración (doble clic en el ícono)
 --------------------------------------
 - Pestaña Audio: salida, calidad, volumen y color de la luz.
 - Pestaña Micrófono: barra de nivel, grabar hasta 1 minuto y escuchar la grabación.
+- Pestaña Control: prueba de botones y vibración, y atajos con combinaciones de botones.
+- Pestaña Mouse y teclas: usar el control como mouse y teclado.
 - Pestaña Xbox: tu DS4 aparece como un control de Xbox para juegos de Game Pass, Epic
   y emuladores, sin perder el audio ni el micrófono (necesita ViGEmBus).
-- Pestaña General: ganancia, brillo, iniciar con Windows y apagado automático del control.
+- Pestaña Juegos: agrega el .exe de cada juego y elige su configuración; se aplica sola
+  mientras el juego está abierto.
+- Pestaña General: idioma, ganancia, brillo, avisos, apagado automático del control y
+  guardar / cargar tu configuración en un archivo .sds4 (respaldo o para otra PC).
+- Pestaña Accesibilidad: tamaño de letra, modo nocturno, alto contraste y daltonismo.
+- Pestaña Experimental: usar 2 controles a la vez (puede fallar).
 
 Si el sonido se corta
 ---------------------
 - En Configuración > Audio, prueba la calidad "Sin cortes" (parlante) o "Equilibrado" /
   "Menos datos" (audífonos). Los cortes dependen de la antena Bluetooth de cada PC.
+- Con 2 controles conectados: en Configuración > Audio elige una calidad más liviana
+  en "Con 2 controles conectados". Otros aparatos Bluetooth también influyen.
 - Acerca el control al PC.
 - Cierra Steam o desactiva el soporte de mandos de PlayStation en Steam Input: Steam
   también le habla al control y puede chocar con el audio.

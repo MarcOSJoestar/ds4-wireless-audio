@@ -1,9 +1,11 @@
 ﻿# Arma la carpeta del instalador y el .zip para compartir.
 # Uso (desde la carpeta del proyecto):  powershell -ExecutionPolicy Bypass -File instalador\crear_instalador.ps1
+#   -Salida "instalador v2"  para armarlo en otra carpeta del proyecto (por defecto, instalador_salida).
+param([string]$Salida = 'instalador_salida')
 # Requiere: Python con los paquetes del proyecto + pyinstaller, y ffmpeg (winget install Gyan.FFmpeg).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$out = Join-Path $root 'instalador_salida'
+$out = Join-Path $root $Salida
 $build = Join-Path $out 'build'
 $pkg = Join-Path $out 'DS4WirelessAudio_Instalador'
 Set-Location $root

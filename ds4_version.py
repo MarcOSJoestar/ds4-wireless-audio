@@ -7,7 +7,7 @@ import datetime
 import os
 import subprocess
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 AUTHOR = "MarcOSJoestar"
 DONATE_URL = ""          # link de propinas (p. ej. https://paypal.me/usuario); vacío = no se muestra el botón
 HERE = os.path.dirname(os.path.abspath(__file__))

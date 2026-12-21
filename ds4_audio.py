@@ -363,6 +363,8 @@ def main():
         args.headset = headphones
         args.mono, args.bitpool, args.report = preset["mono"], preset["bitpool"], preset["report"]
         args.vol, args.hp_vol = ds4_config.speaker_volume(cfg), ds4_config.headphone_volume(cfg)   # 0 = silenciado
+        if both:
+            args.vol = 0             # solo audífonos: sin esto el segundo control también suena por su parlante
         args.gain = float(cfg["ganancia"])
         if args.loopback and cfg["entrada"]:
             args.cable = cfg["entrada"]
@@ -489,7 +491,8 @@ def main():
                         break
                     # Cambios en vivo: volumen, luz y ganancia, sin cortar el audio.
                     ctrl[8:11] = light(new)
-                    vol_target = [ds4_config.headphone_volume(new), ds4_config.speaker_volume(new)]
+                    vol_target = [ds4_config.headphone_volume(new),
+                                  0 if ds4_multi.mirror_mode(new) else ds4_config.speaker_volume(new)]
                     ctrl[21] = ctrl[22] = min(ctrl[21], vol_target[0])
                     ctrl[24] = min(ctrl[24], vol_target[1])
                     mic.muted = bool(new["silenciar_mic"])

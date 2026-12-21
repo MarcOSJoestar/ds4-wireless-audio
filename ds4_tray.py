@@ -432,6 +432,21 @@ def main():
 
     sup.mapper = Mapper(on_toggle=toggled, log=log, on_battery=sup.battery_changed)
     sup.mapper.start()
+    # Configuración por juego: al abrir un juego de la lista se aplica la suya, al cerrarlo vuelve la de antes.
+    import ds4_games
+
+    def game_changed(name, applied, changes):
+        if applied:
+            parts = [t(ds4_games.SETTING_NAMES[opt]) + ": " + t("Activado" if changes[key] else "Desactivado")
+                     for opt, key in ds4_games.SETTINGS.items() if key in changes]
+            sup.notify(t("{juego}: se puso su configuración.", juego=name) + ("\n" + ", ".join(parts) if parts else ""))
+        else:
+            sup.notify(t("Se cerró {juego}: la configuración volvió a como estaba.", juego=name))
+        if sup.icon:
+            sup.icon.update_menu()
+
+    sup.games = ds4_games.GameWatcher(log=log, on_change=game_changed)
+    sup.games.start()
     from ds4_overlay import Overlay
     sup.overlay = Overlay()
     sup.overlay.start()

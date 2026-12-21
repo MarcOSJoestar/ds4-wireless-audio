@@ -522,6 +522,8 @@ class SettingsWindow:
         tabs.add(tab_mouse, text="  " + t("Mouse y teclas") + "  ")
         tab_xbox = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_xbox, text="  " + t("Xbox") + "  ")
+        tab_games = ttk.Frame(tabs, padding=(8, 6))
+        tabs.add(tab_games, text="  " + t("Juegos") + "  ")
         tabs.add(tab_gen, text="  " + t("General") + "  ")
         tab_a11y = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_a11y, text="  " + t("Accesibilidad") + "  ")
@@ -532,7 +534,7 @@ class SettingsWindow:
         tab_about = ttk.Frame(tabs, padding=(16, 12))
         tabs.add(tab_about, text="  " + t("Acerca de") + "  ")
         self.build_about(tab_about)
-        for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_xbox, tab_gen):
+        for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_xbox, tab_games, tab_gen):
             tab.columnconfigure(0, weight=1)
         self.tabs, self.tab_ctl = tabs, tab_ctl
 
@@ -772,6 +774,7 @@ class SettingsWindow:
         self.m_preset.trace_add("write", lambda *_: self.on_preset())
         self.show_preset()
         self.build_xbox(tab_xbox)
+        self.build_games(tab_games)
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
 
@@ -802,7 +805,7 @@ class SettingsWindow:
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
-                    self.x_on, self.x_rumble, self.x_panel, self.move_apps):
+                    self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -906,6 +909,203 @@ class SettingsWindow:
         Tooltip(cb, tip)
         Tooltip(info, tip)
         return fr
+
+    # Configuración por juego (ds4_games.py: la aplica la bandeja)
+    def build_games(self, tab):
+        import ds4_games
+        tab.columnconfigure(0, weight=1)
+        top = ttk.LabelFrame(tab, text=t("Configuración según el juego"), padding=(10, 6))
+        top.grid(row=0, column=0, sticky="ew", pady=(0, 4))
+        self.g_on = tk.BooleanVar(value=bool(self.cfg["perfiles_juego"]))
+        self.check_tip(top, 0, t("Cambiar la configuración según el juego que esté abierto"), self.g_on,
+                       t("Cuando abras un juego de esta lista, DS4 Wireless Audio pone la configuración que elegiste "
+                         "para él. Al cerrar el juego, todo vuelve a como estaba."))
+        ttk.Label(top, text=t("Ejemplo: activa el control de Xbox en los juegos de Epic o Game Pass y desactívalo en "
+                              "los de Steam, que ya reconoce el DS4."), foreground=C["hint"], wraplength=600).grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+        lst = ttk.LabelFrame(tab, text=t("Mis juegos"), padding=(10, 6))
+        lst.grid(row=1, column=0, sticky="ew", pady=4)
+        lst.columnconfigure(0, weight=1)
+        self.g_list = tk.Listbox(lst, activestyle="none", exportselection=False, height=6, relief="solid",
+                                 borderwidth=1, font=("Segoe UI", 9), selectbackground=C["accent"],
+                                 selectforeground="#000000" if C["bg"] else "#ffffff", bg=C["field_bg"], fg=C["fg"],
+                                 highlightthickness=0)
+        self.g_list.grid(row=0, column=0, rowspan=4, sticky="nsew", padx=(0, 8))
+        self.g_list.bind("<<ListboxSelect>>", lambda e: self.show_game())
+        b1 = ttk.Button(lst, text=t("Agregar un juego abierto…"), command=self.add_open_game)
+        b1.grid(row=0, column=1, sticky="ew", pady=1)
+        Tooltip(b1, t("Abre el juego, vuelve aquí y elígelo de la lista de programas abiertos."))
+        b2 = ttk.Button(lst, text=t("Buscar el .exe del juego…"), command=self.add_game_file)
+        b2.grid(row=1, column=1, sticky="ew", pady=1)
+        Tooltip(b2, t("Elige el archivo .exe del juego, por ejemplo en la carpeta «Epic Games» o «XboxGames»."))
+        ttk.Button(lst, text=t("Quitar de la lista"), command=self.remove_game).grid(row=2, column=1, sticky="ew",
+                                                                                   pady=1)
+        self.g_empty = ttk.Label(lst, text=t("Todavía no agregaste juegos."), foreground=C["muted"])
+
+        ed = ttk.LabelFrame(tab, text=t("Opciones del juego elegido"), padding=(10, 6))
+        ed.grid(row=2, column=0, sticky="ew", pady=4)
+        self.g_title = ttk.Label(ed, text="", font=("Segoe UI", 9, "bold"))
+        self.g_title.grid(row=0, column=0, columnspan=3, sticky="w")
+        self.g_path = ttk.Label(ed, text="", foreground=C["muted"], wraplength=600)
+        self.g_path.grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 4))
+        self.g_choices = {k: t(v) for k, v in ds4_games.CHOICES.items()}
+        tips = {"xbox": t("Activado: el juego ve un control de Xbox. Desactivado: ve el DS4 (mejor en Steam, para no "
+                          "tener botones dobles). Sin cambiar: queda como esté en la pestaña Xbox."),
+                "mouse": t("Desactivado: los botones no mueven el mouse ni escriben mientras juegas."),
+                "vibracion": t("Puedes desactivar la vibración solo en un juego, si en ese vibra demasiado.")}
+        self.g_vars, self.g_boxes = {}, []
+        for r, (opt, name) in enumerate(ds4_games.SETTING_NAMES.items(), start=2):
+            lab = ttk.Label(ed, text=t(name) + ":")
+            lab.grid(row=r, column=0, sticky="w", pady=2)
+            var = tk.StringVar()
+            box = ttk.Combobox(ed, textvariable=var, values=list(self.g_choices.values()), state="readonly", width=16)
+            box.grid(row=r, column=1, sticky="w", padx=(8, 0), pady=2)
+            info = ttk.Label(ed, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
+            info.grid(row=r, column=2, sticky="w", padx=(6, 0))
+            for w in (lab, box, info):
+                Tooltip(w, tips[opt])
+            var.trace_add("write", lambda *_, o=opt: self.game_option_changed(o))
+            self.g_vars[opt] = var
+            self.g_boxes.append(box)
+        self.g_status = ttk.Label(tab, text="", wraplength=620)
+        self.g_status.grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.games = [dict(g) for g in (self.cfg.get("juegos") or [])]
+        self._g_loading = False
+        self._g_shown = None
+        self.refresh_games()
+        self.show_game_status()
+
+    def refresh_games(self, select=None):
+        if not hasattr(self, "g_list"):
+            return
+        cur = self.g_list.curselection()
+        index = select if select is not None else (cur[0] if cur else 0)
+        self.g_list.delete(0, "end")
+        for g in self.games:
+            self.g_list.insert("end", "  " + g.get("nombre", "?"))
+        if self.games:
+            self.g_empty.grid_remove()
+            index = max(0, min(index, len(self.games) - 1))
+            self.g_list.selection_set(index)
+            self.g_list.see(index)
+        else:
+            self.g_empty.grid(row=3, column=1, sticky="w", pady=(6, 0))
+        self.show_game()
+
+    def selected_game(self):
+        cur = self.g_list.curselection()
+        return self.games[cur[0]] if cur and cur[0] < len(self.games) else None
+
+    def show_game(self):
+        g = self.selected_game()
+        self._g_loading = True
+        try:
+            for opt, var in self.g_vars.items():
+                var.set(self.g_choices.get(g.get(opt, "igual"), "") if g else "")
+            for box in self.g_boxes:
+                box.config(state="readonly" if g else "disabled")
+            self.g_title.config(text=g.get("nombre", "") if g else t("Elige un juego de la lista."))
+            self.g_path.config(text=g.get("exe", "") if g else "")
+        finally:
+            self._g_loading = False
+
+    def game_option_changed(self, opt):
+        g = self.selected_game()
+        if self._g_loading or not g:
+            return
+        shown = self.g_vars[opt].get()
+        g[opt] = next((k for k, v in self.g_choices.items() if v == shown), "igual")
+        self.schedule_apply()
+
+    def add_game(self, path, name=None):
+        import ds4_games
+        if not path:
+            return
+        for i, g in enumerate(self.games):
+            if (g.get("exe") or "").lower() == path.lower():
+                self.refresh_games(select=i)          # ya estaba: solo elegirlo
+                return
+        self.games.append(ds4_games.new_game(path, name))
+        self.refresh_games(select=len(self.games) - 1)
+        self.schedule_apply()
+
+    def add_game_file(self):
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=self.root, title=t("Buscar el .exe del juego…"),
+                                          filetypes=[(t("Programas"), "*.exe")])
+        if path:
+            self.add_game(os.path.normpath(path))
+
+    def add_open_game(self):
+        import ds4_games
+        win = tk.Toplevel(self.root)
+        win.title(t("Agregar un juego abierto…"))
+        win.transient(self.root)
+        if C["bg"]:
+            win.configure(bg=C["bg"])
+        fr = ttk.Frame(win, padding=12)
+        fr.pack(fill="both", expand=True)
+        ttk.Label(fr, text=t("Programas abiertos ahora (si no aparece tu juego, ábrelo y pulsa Actualizar):"),
+                  wraplength=460).pack(anchor="w", pady=(0, 6))
+        lb = tk.Listbox(fr, activestyle="none", exportselection=False, width=64, height=12, relief="solid",
+                        borderwidth=1, font=("Segoe UI", 9), selectbackground=C["accent"],
+                        selectforeground="#000000" if C["bg"] else "#ffffff", bg=C["field_bg"], fg=C["fg"],
+                        highlightthickness=0)
+        lb.pack(fill="both", expand=True)
+        items = []
+
+        def fill():
+            items[:] = ds4_games.open_windows()
+            lb.delete(0, "end")
+            for title, path in items:
+                lb.insert("end", f"  {title[:48]}   ({os.path.basename(path)})")
+
+        def choose(*_):
+            cur = lb.curselection()
+            if not cur:
+                return
+            title, path = items[cur[0]]
+            win.destroy()
+            self.add_game(path, title.strip()[:48] or None)
+
+        lb.bind("<Double-Button-1>", choose)
+        btns = ttk.Frame(fr)
+        btns.pack(fill="x", pady=(8, 0))
+        ttk.Button(btns, text=t("Agregar"), command=choose).pack(side="right")
+        ttk.Button(btns, text=t("Actualizar"), command=fill).pack(side="right", padx=6)
+        ttk.Button(btns, text=t("Cancelar"), command=win.destroy).pack(side="left")
+        fill()
+        try:
+            import ds4_theme
+            ds4_theme.dark_title_bar(win) if C["bg"] else None
+        except Exception:  # noqa: BLE001 - cosmético
+            pass
+        win.grab_set()
+
+    def remove_game(self):
+        cur = self.g_list.curselection()
+        if not cur:
+            return
+        del self.games[cur[0]]
+        self.refresh_games(select=cur[0])
+        self.schedule_apply()
+
+    def show_game_status(self):
+        import ds4_games
+        act = ds4_games.active_game()
+        if not self.g_on.get():
+            text, color = t("Desactivado: la configuración no cambia sola."), C["muted"]
+        elif act:
+            text, color = t("✅ {juego} está abierto: su configuración está puesta. Al cerrarlo vuelve todo a como "
+                            "estaba.", juego=act.get("nombre", "?")), C["ok"]
+        elif not self.games:
+            text, color = t("Agrega tus juegos para que la configuración cambie sola."), C["muted"]
+        else:
+            text, color = t("Ningún juego de la lista está abierto ahora."), C["muted"]
+        if (text, color) != self._g_shown:
+            self._g_shown = (text, color)
+            self.g_status.config(text=text, foreground=color)
 
     # Control de Xbox virtual (ds4_xbox.py: lo crea la bandeja)
     def build_xbox(self, tab):
@@ -1176,7 +1376,7 @@ class SettingsWindow:
 
     # Acciones
     def reset(self):
-        self.load_values(dict(conf.DEFAULTS, entrada=self.input_value()))
+        self.load_values(dict(conf.DEFAULTS, entrada=self.input_value(), juegos=self.games))   # la lista no se borra
     def collect(self):
         return {
             **self.cfg,                      # claves sin control en la ventana (p. ej. nombre_salida)
@@ -1208,6 +1408,8 @@ class SettingsWindow:
             "mouse_botones": {k: self.action_key(v.get()) for k, v in self.m_map.items()
                               if self.action_key(v.get()) != "(nada)"},
             "mover_audio_apps": bool(self.move_apps.get()),
+            "perfiles_juego": bool(self.g_on.get()),
+            "juegos": [dict(g) for g in self.games],
             "xbox_activo": bool(self.x_on.get()),
             "xbox_vibracion": bool(self.x_rumble.get()),
             "xbox_panel": bool(self.x_panel.get()),
@@ -1313,6 +1515,9 @@ class SettingsWindow:
             var.set(self.actions.get(mapping.get(k, "(nada)"), t("(nada)")))
         self.m_preset.set(self.presets[preset_of(dict(d, mouse_botones=mapping))])
         self.move_apps.set(bool(d["mover_audio_apps"]))
+        self.g_on.set(bool(d["perfiles_juego"]))
+        self.games = [dict(g) for g in (d.get("juegos") or [])]
+        self.refresh_games()
         self.x_on.set(bool(d["xbox_activo"]))
         self.x_rumble.set(bool(d["xbox_vibracion"]))
         self.x_panel.set(bool(d["xbox_panel"]))
@@ -1400,6 +1605,7 @@ class SettingsWindow:
             self._next_batt = time.monotonic() + 1.0
             self.show_battery(conf.battery())
             self.show_xbox()
+            self.show_game_status()
         if self._status_text is not None:
             if self._status_text != self.status.cget("text"):
                 self.status.config(text=self._status_text)
@@ -1411,6 +1617,7 @@ class SettingsWindow:
                 self._my_mtime = mt
                 ext_cfg = conf.load()            # cambios desde la bandeja o con PS + Options
                 for key, var in (("mouse_activo", self.m_on), ("xbox_activo", self.x_on),
+                                 ("xbox_vibracion", self.x_rumble),
                                  ("silenciar_audio", self.mute_audio),
                                  ("silenciar_mic", self.mute_mic)):
                     if bool(ext_cfg[key]) != bool(var.get()):

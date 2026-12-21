@@ -45,7 +45,9 @@ DEFAULTS = {
     "idioma": "auto",            # "auto" = el de Windows; o es, en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr
     "overlay": True,            # cartel semitransparente en pantalla mientras algo está silenciado
     "overlay_posicion": "arriba_derecha",
-    "mover_audio_apps": True,   # al abrir: pasar al control los programas que sonaban por la salida anterior
+    "mover_audio_apps": True,
+    "perfiles_juego": True,      # aplicar la configuración de cada juego de la lista mientras está abierto
+    "juegos": None,              # [{nombre, exe, xbox, mouse, vibracion}] (ds4_games.py); None = ninguno   # al abrir: pasar al control los programas que sonaban por la salida anterior
     "notificaciones": True,     # avisos de Windows: DS4 detectado / desconectado / apagado / audio
     "renombrar_salida": True,    # mostrar el cable en Windows como «Audífonos Wireless DS4 (DualShock 4)»
     "nombre_salida": "Audífonos Wireless DS4",

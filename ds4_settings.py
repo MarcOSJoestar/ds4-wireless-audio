@@ -652,6 +652,20 @@ class SettingsWindow:
             state="readonly" if self.idle_on.get() else "disabled"))
         self.idle_box.config(state="readonly" if self.idle_on.get() else "disabled")
 
+        # Guardar y cargar la configuración en un archivo .sds4 (ds4_sds4.py)
+        sv = ttk.LabelFrame(tab_gen, text=t("Guardar y cargar la configuración"), padding=(10, 6))
+        sv.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
+        svb = ttk.Frame(sv)
+        svb.grid(row=0, column=0, sticky="w")
+        ttk.Button(svb, text="💾 " + t("Guardar configuración…"), command=self.save_config_file).pack(side="left")
+        ttk.Button(svb, text="📂 " + t("Cargar configuración…"), command=self.load_config_file).pack(
+            side="left", padx=(6, 0))
+        ttk.Label(sv, text=t("Guarda todas tus opciones en un archivo .sds4 para tener un respaldo, pasarlas a otra "
+                             "PC o compartirlas. No se guarda qué control usas ni el dispositivo de captura."),
+                  foreground=C["hint"], wraplength=560).grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.sv_note = ttk.Label(sv, text="", foreground=C["muted"], wraplength=560)
+        self.sv_note.grid(row=2, column=0, sticky="w", pady=(4, 0))
+
         # Micrófono
         mic = ttk.LabelFrame(tab_mic, text=t("Micrófono de los audífonos"), padding=(10, 6))
         mic.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
@@ -1572,13 +1586,13 @@ class SettingsWindow:
         if not self._pending:
             self._pending = self.root.after(80, self.apply)
 
-    def apply(self):
+    def apply(self, force=False):
         self._pending = None
         try:
             cfg = self.collect()
         except (tk.TclError, ValueError):
             return
-        if cfg == self.cfg:
+        if cfg == self.cfg and not force:
             return
         restart = any(cfg[k] != self.cfg[k] for k in ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
                                                       "multi_activo", "multi_modo", "control_audio"))
@@ -1594,6 +1608,67 @@ class SettingsWindow:
         self._my_mtime = conf.mtime()
         self.note.config(text=t("Aplicando el nuevo formato (el audio se corta un segundo)...") if restart
                          else t("Aplicado."), foreground=C["muted"])
+
+    # Guardar y cargar .sds4
+    SDS4_EXTRAS = ("tema", "tamano_texto", "alto_contraste", "daltonismo", "idioma", "nombre_salida")   # sin control
+    SDS4_REOPEN = ("tema", "tamano_texto", "alto_contraste", "daltonismo", "idioma")    # se arman al abrir
+
+    def sds4_types(self):
+        return [(t("Configuración DS4 (*.sds4)"), "*.sds4"), (t("Todos los archivos"), "*.*")]
+
+    def save_config_file(self):
+        import ds4_sds4
+        from tkinter import filedialog
+        path = filedialog.asksaveasfilename(parent=self.root, title=t("Guardar configuración…"),
+                                            defaultextension=ds4_sds4.EXTENSION, filetypes=self.sds4_types(),
+                                            initialfile=t("mi-configuracion") + ds4_sds4.EXTENSION)
+        if not path:
+            return
+        try:
+            ds4_sds4.save(path, self.collect())
+        except (OSError, tk.TclError, ValueError) as exc:
+            self.sv_note.config(text=t("No se pudo guardar: {e}", e=exc), foreground=C["error"])
+            return
+        self.sv_note.config(text=t("Configuración guardada en {archivo}.", archivo=os.path.basename(path)),
+                            foreground=C["muted"])
+
+    def load_config_file(self):
+        import ds4_sds4
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=self.root, title=t("Cargar configuración…"),
+                                          filetypes=self.sds4_types())
+        if not path:
+            return
+        try:
+            good, skipped = ds4_sds4.load(path)
+        except ds4_sds4.SDS4Error:
+            messagebox.showerror(t("Cargar configuración…"), t("Ese archivo no es una configuración .sds4 que esta "
+                                                               "versión de la app pueda cargar."), parent=self.root)
+            return
+        if not good:
+            messagebox.showerror(t("Cargar configuración…"), t("El archivo no tiene opciones que se puedan usar."),
+                                 parent=self.root)
+            return
+        if not messagebox.askokcancel(t("Cargar configuración…"), t(
+                "Tus opciones actuales se reemplazan por las de «{archivo}». Puedes volver atrás con «Deshacer "
+                "cambios» mientras la ventana siga abierta.", archivo=os.path.basename(path)), parent=self.root):
+            return
+        reopen = any(k in good and good[k] != self.cfg.get(k) for k in self.SDS4_REOPEN)
+        self.cfg.update({k: good[k] for k in self.SDS4_EXTRAS if k in good})
+        if "atajos" in good:
+            self.shortcuts = {k: list(good["atajos"].get(k, v)) for k, v in conf.DEFAULT_SHORTCUTS.items()}
+            self.refresh_shortcuts()
+        merged = dict(self.collect(), **{k: v for k, v in good.items() if k != "atajos"})
+        self.load_values(merged)
+        if self._pending:
+            self.root.after_cancel(self._pending)
+        self.apply(force=True)
+        msg = t("Configuración cargada.")
+        if skipped:
+            msg += " " + t("Se ignoraron {n} opciones que no se reconocieron.", n=len(skipped))
+        self.sv_note.config(text=msg, foreground=C["muted"])
+        if reopen:
+            self.reopen()
 
     def change_language(self):
         """Guardar el idioma y volver a abrir la ventana con los textos nuevos."""

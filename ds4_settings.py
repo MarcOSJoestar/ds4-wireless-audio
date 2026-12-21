@@ -514,7 +514,8 @@ class SettingsWindow:
         main.rowconfigure(1, weight=1)
         top = ttk.Frame(main)
         top.grid(row=0, column=0, columnspan=2, sticky="w")
-        self.status = ttk.Label(top, text=controller_status(), foreground=C["muted"])
+        self._ds4_count = controller_count() or 0       # las opciones para 2 controles se bloquean con menos
+        self.status = ttk.Label(top, text=controller_status(self._ds4_count), foreground=C["muted"])
         self.status.pack(side="left")
         # Batería: siempre a la vista (la anota la bandeja; sin datos recientes no se muestra).
         self.batt_box = ttk.Frame(top)
@@ -582,7 +583,7 @@ class SettingsWindow:
         self.bt_warn = ttk.Label(out, text="", foreground=C["warn"], wraplength=600)
         self.bt_warn.grid(row=3, column=0, columnspan=3, sticky="w")
         self.bt_quality.trace_add("write", lambda *_: self.show_bt_warning())
-        self._ds4_count = 0
+        self.show_bt_warning()
 
         # Parlante
         spk = ttk.LabelFrame(tab_audio, text=t("Parlante del control"), padding=(10, 6))
@@ -977,7 +978,7 @@ class SettingsWindow:
         box = ttk.LabelFrame(tab, text=t("Dos controles a la vez"), padding=(10, 6))
         box.grid(row=1, column=0, sticky="ew", pady=4)
         self.mx_on = tk.BooleanVar(value=bool(self.cfg["multi_activo"]))
-        self.check_tip(box, 0, t("Usar 2 controles"), self.mx_on,
+        self.mx_check = self.check_tip(box, 0, t("Usar 2 controles"), self.mx_on,
                        t("Con 2 DS4 conectados por Bluetooth, elige qué hace cada uno. Desactivado, la app usa solo "
                          "el primer control que encuentra."))
         self.mx_mode = tk.StringVar(value=self.cfg["multi_modo"])
@@ -1038,6 +1039,9 @@ class SettingsWindow:
 
     def fill_multi(self, found):
         import ds4_multi
+        if len(found) != self._ds4_count:
+            self._ds4_count = len(found)
+            self.show_two_controllers()
         saved = (self.mx_choice or "").lower()
         self.mx_serials = {}
         clones = []
@@ -1068,10 +1072,14 @@ class SettingsWindow:
         self.schedule_apply()
 
     def show_multi_enabled(self):
-        state = "normal" if self.mx_on.get() else "disabled"
+        two = self._ds4_count >= 2
+        on = bool(self.mx_on.get())
+        # Con un solo control se bloquea (si ya estaba activado, se deja poder desactivarlo).
+        self.mx_check.winfo_children()[0].config(state="normal" if two or on else "disabled")
+        state = "normal" if on and two else "disabled"
         for rb in self.mx_radios:
             rb.config(state=state)
-        self.mx_box.config(state="readonly" if self.mx_on.get() else "disabled")
+        self.mx_box.config(state="readonly" if on and two else "disabled")
 
     # Configuración por juego (ds4_games.py: la aplica la bandeja)
     def build_games(self, tab):
@@ -1488,6 +1496,7 @@ class SettingsWindow:
         cb = ttk.Combobox(parent, textvariable=var, values=list(options.values()), state="readonly", width=42)
         cb.grid(row=row, column=1, columnspan=2, sticky="w", pady=3)
         var.options = options
+        var.box = cb
         return var
 
     def preset_key(self):
@@ -1850,11 +1859,21 @@ class SettingsWindow:
                                 foreground=C["error"] if low else C["muted"])
         self.batt2_label.pack(side="left")
 
+    def show_two_controllers(self):
+        """Se conectó o desconectó un control: activar o bloquear las opciones para 2 controles."""
+        self.show_bt_warning()
+        self.show_multi_enabled()
+
     def show_bt_warning(self):
         many = self._ds4_count >= 2
         same = self.key_of(self.bt_quality) == "igual"
-        self.bt_warn.config(text=("⚠ " + t("Hay {n} controles conectados: si el audio se corta, elige arriba una "
-                                          "calidad más liviana.", n=self._ds4_count)) if many and same else "")
+        self.bt_quality.box.config(state="readonly" if many else "disabled")
+        if many:
+            self.bt_warn.config(text=("⚠ " + t("Hay {n} controles conectados: si el audio se corta, elige arriba una "
+                                              "calidad más liviana.", n=self._ds4_count)) if same else "",
+                                foreground=C["warn"])
+        else:
+            self.bt_warn.config(text=t("Se puede elegir cuando hay 2 controles conectados."), foreground=C["hint"])
 
     def status_now(self):
         """Volver a mirar si el DS4 está conectado (en segundo plano: buscarlo tarda un poco)."""
@@ -1865,7 +1884,7 @@ class SettingsWindow:
             self._status_text = controller_status(n)
             if n is not None and n != self._ds4_count:
                 self._ds4_count = n
-                self.root.after(0, self.show_bt_warning)
+                self.root.after(0, self.show_two_controllers)
         threading.Thread(target=look, daemon=True).start()
 
     def tick(self):

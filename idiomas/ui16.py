@@ -61,4 +61,12 @@ T = {
         "{n} handkontroller är anslutna: om ljudet hackar, välj en lättare kvalitet ovan.",
         "Połączone kontrolery: {n}. Jeśli dźwięk się przerywa, wybierz powyżej lżejszą jakość.",
         "{n} kumanda bağlı: ses kesilirse yukarıdan daha hafif bir kalite seçin."),
+    "Se puede elegir cuando hay 2 controles conectados.": (
+        "You can choose this when 2 controllers are connected.", "Dá para escolher quando houver 2 controles conectados.",
+        "Disponible lorsque 2 manettes sont connectées.", "Wählbar, wenn 2 Controller verbunden sind.",
+        "Si può scegliere quando sono connessi 2 controller.", "コントローラーが 2 台つながっているときに選べます。",
+        "连接 2 个手柄时才能选择。", "컨트롤러 2개가 연결되어 있을 때 고를 수 있습니다.",
+        "Можно выбрать, когда подключены 2 геймпада.", "เลือกได้เมื่อเชื่อมต่อจอย 2 ตัว",
+        "Kan väljas när 2 handkontroller är anslutna.", "Można wybrać, gdy połączone są 2 kontrolery.",
+        "2 kumanda bağlıyken seçilebilir."),
 }

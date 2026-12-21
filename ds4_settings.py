@@ -60,10 +60,20 @@ def shown_input(name):
     return t("Audio de Windows (recomendado)") if "cable output" in (name or "").lower() else name
 
 
-def controller_status():
+def controller_count():
     try:
         from probe_ds4 import find_ds4_path
-        n = len(find_ds4_path())
+        return len(find_ds4_path())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def controller_status(n=-1):
+    try:
+        if n == -1:
+            n = controller_count()
+        if n is None:
+            raise OSError
         if n > 1:
             return t("{n} controles DS4 conectados por Bluetooth", n=n)
         return t("DS4 conectado por Bluetooth") if n else t("DS4 no conectado")
@@ -563,6 +573,16 @@ class SettingsWindow:
         out = ttk.LabelFrame(tab_audio, text=t("Salida de audio"), padding=(10, 6))
         out.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         self.mode = self.combo(out, 0, t("Usar:"), conf.MODES, self.cfg["modo"])
+        self.bt_quality = self.combo(out, 1, t("Con 2 controles conectados:"), conf.MULTI_QUALITY,
+                                     self.cfg["calidad_multi"])
+        ttk.Label(out, text=t("Todo lo que está conectado por Bluetooth (otro control, audífonos, mouse, teclado) "
+                              "comparte la señal con el audio. Si se corta, elige una calidad más liviana: se usa "
+                              "solo mientras haya 2 controles conectados."), foreground=C["hint"],
+                  wraplength=600).grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.bt_warn = ttk.Label(out, text="", foreground=C["warn"], wraplength=600)
+        self.bt_warn.grid(row=3, column=0, columnspan=3, sticky="w")
+        self.bt_quality.trace_add("write", lambda *_: self.show_bt_warning())
+        self._ds4_count = 0
 
         # Parlante
         spk = ttk.LabelFrame(tab_audio, text=t("Parlante del control"), padding=(10, 6))
@@ -838,7 +858,7 @@ class SettingsWindow:
         # Aplicar en vivo: cualquier cambio se guarda (con una pausa corta mientras se arrastra un control).
         self.original = dict(self.cfg)
         self._pending = None
-        for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
+        for var in (self.mode, self.bt_quality, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
                     self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on, self.mx_on, self.mx_mode,
@@ -1533,6 +1553,7 @@ class SettingsWindow:
         return {
             **self.cfg,                      # claves sin control en la ventana (p. ej. nombre_salida)
             "modo": self.key_of(self.mode),
+            "calidad_multi": self.key_of(self.bt_quality),
             "perfil_parlante": self.key_of(self.spk_preset),
             "perfil_audifonos": self.key_of(self.hp_preset),
             "volumen_parlante": int(self.spk_vol.get()),
@@ -1613,6 +1634,7 @@ class SettingsWindow:
         if cfg == self.cfg and not force:
             return
         restart = any(cfg[k] != self.cfg[k] for k in ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
+                                                      "calidad_multi",
                                                       "multi_activo", "multi_modo", "control_audio"))
         if cfg["renombrar_salida"] != self.cfg["renombrar_salida"]:
             import ds4_devname
@@ -1704,6 +1726,7 @@ class SettingsWindow:
 
     def load_values(self, d):
         self.mode.set(self.mode.options.get(d["modo"], self.mode.options["auto"]))
+        self.bt_quality.set(self.bt_quality.options.get(d["calidad_multi"], self.bt_quality.options["igual"]))
         self.spk_preset.set(self.spk_preset.options[d["perfil_parlante"]])
         self.hp_preset.set(self.hp_preset.options[d["perfil_audifonos"]])
         self.spk_vol.set(d["volumen_parlante"])
@@ -1827,12 +1850,22 @@ class SettingsWindow:
                                 foreground=C["error"] if low else C["muted"])
         self.batt2_label.pack(side="left")
 
+    def show_bt_warning(self):
+        many = self._ds4_count >= 2
+        same = self.key_of(self.bt_quality) == "igual"
+        self.bt_warn.config(text=("⚠ " + t("Hay {n} controles conectados: si el audio se corta, elige arriba una "
+                                          "calidad más liviana.", n=self._ds4_count)) if many and same else "")
+
     def status_now(self):
         """Volver a mirar si el DS4 está conectado (en segundo plano: buscarlo tarda un poco)."""
         self._next_status = time.monotonic() + 2
 
         def look():
-            self._status_text = controller_status()
+            n = controller_count()
+            self._status_text = controller_status(n)
+            if n is not None and n != self._ds4_count:
+                self._ds4_count = n
+                self.root.after(0, self.show_bt_warning)
         threading.Thread(target=look, daemon=True).start()
 
     def tick(self):

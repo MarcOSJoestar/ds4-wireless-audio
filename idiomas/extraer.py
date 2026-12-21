@@ -31,7 +31,7 @@ def keys():
     import ds4_config as c
     import ds4_input as i
     from ds4_settings import OVERLAY_POS
-    found += list(c.MODES.values())
+    found += list(c.MODES.values()) + list(c.MULTI_QUALITY.values())
     found += [p["nombre"] for p in c.SPEAKER_PRESETS.values()] + [p["nombre"] for p in c.HEADPHONE_PRESETS.values()]
     found += list(i.STICKS.values()) + list(OVERLAY_POS.values()) + list(i.BUTTON_NAMES.values())
     found += list(i.PRESET_NAMES.values()) + list(i.PRESET_INFO.values())

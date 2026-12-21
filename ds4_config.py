@@ -21,6 +21,21 @@ HEADPHONE_PRESETS = {
     "equilibrado": {"nombre": "Equilibrado", "mono": False, "bitpool": 21, "report": "13"},
     "sin_cortes":  {"nombre": "Menos datos (si se corta)", "mono": False, "bitpool": 12, "report": "12"},
 }
+# Con 2 o más DS4 conectados el Bluetooth del PC se reparte: menos datos = menos cortes.
+MULTI_QUALITY = {"igual": "Igual que siempre", "menos": "Un poco menos (menos cortes)",
+                 "minima": "La más liviana (casi sin cortes)"}
+PRESET_ORDER = ("calidad", "equilibrado", "sin_cortes")     # de más datos a menos (parlante y audífonos)
+
+
+def preset_for(key, level, controllers):
+    """Clave de calidad a usar: la elegida, o más liviana si hay 2+ controles y así se pidió."""
+    if controllers < 2 or level not in ("menos", "minima") or key not in PRESET_ORDER:
+        return key
+    if level == "minima":
+        return PRESET_ORDER[-1]
+    return PRESET_ORDER[min(len(PRESET_ORDER) - 1, PRESET_ORDER.index(key) + 1)]
+
+
 MODES = {"auto": "Automático (según los audífonos)", "parlante": "Siempre el parlante",
          "audifonos": "Siempre los audífonos"}
 
@@ -46,6 +61,7 @@ DEFAULTS = {
     "overlay": True,            # cartel semitransparente en pantalla mientras algo está silenciado
     "overlay_posicion": "arriba_derecha",
     "mover_audio_apps": True,
+    "calidad_multi": "igual",    # calidad con 2+ DS4 conectados: igual / menos / minima (MULTI_QUALITY)
     # Dos controles a la vez (experimental, ds4_multi.py).
     "multi_activo": False,
     "multi_modo": "jugar",       # elegir / jugar / audio_dos

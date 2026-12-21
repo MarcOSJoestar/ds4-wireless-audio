@@ -129,7 +129,7 @@ EXIT_JACK_CHANGED = 3     # código de salida: reiniciar ya (cambió el jack o u
 EXIT_POWERED_OFF = 4      # código de salida: se apagó el control por inactividad
 VOLUME_RAMP_S = 0.012     # subida de volumen: un paso (de 79) cada 12 ms -> de 0 al máximo en ~1 s
 RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
-                "multi_activo", "multi_modo", "control_audio")   # requieren reiniciar el envío
+                "multi_activo", "multi_modo", "control_audio", "calidad_multi")   # requieren reiniciar el envío
 
 
 def open_ds4(path):
@@ -374,7 +374,12 @@ def main():
         else:
             headphones = cfg["modo"] == "audifonos"
         presets = ds4_config.HEADPHONE_PRESETS if headphones else ds4_config.SPEAKER_PRESETS
-        preset = presets.get(cfg["perfil_audifonos" if headphones else "perfil_parlante"]) or next(iter(presets.values()))
+        chosen = cfg["perfil_audifonos" if headphones else "perfil_parlante"]
+        n_controllers = len(ds4_multi.controllers()) if cfg["calidad_multi"] != "igual" else 0
+        lighter = ds4_config.preset_for(chosen, cfg["calidad_multi"], n_controllers)
+        if lighter != chosen:
+            print(f"{n_controllers} controles conectados: calidad más liviana ({lighter} en vez de {chosen})")
+        preset = presets.get(lighter) or next(iter(presets.values()))
         args.headset = headphones
         args.mono, args.bitpool, args.report = preset["mono"], preset["bitpool"], preset["report"]
         args.vol, args.hp_vol = ds4_config.speaker_volume(cfg), ds4_config.headphone_volume(cfg)   # 0 = silenciado
@@ -537,6 +542,13 @@ def main():
                 if mirror[0]:
                     ctl2["rgb"] = light2(live_cfg)
                     send(ctrl)       # cada 3 s: luz y volúmenes (parlante en 0) aunque otro programa los cambie
+                if live_cfg["calidad_multi"] != "igual" and n_controllers is not None:
+                    # Se conectó o desconectó un control: volver a elegir la calidad.
+                    now_n = len(ds4_multi.controllers())
+                    if (now_n >= 2) != (n_controllers >= 2):
+                        print(f"Ahora hay {now_n} controles conectados: reiniciando con otra calidad")
+                        jack_changed.set()
+                        break
                 if (cur is None) != (mirror[0] is None):
                     ds4_config.write_stream_info(cmd_sock.getsockname()[1], output_kind,
                                                  mirror[0].path if mirror[0] else None)

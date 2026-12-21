@@ -221,20 +221,42 @@ class Mapper:
         self.thread.start()
 
     def _run(self):
-        from probe_ds4 import find_ds4_path
+        """Una sesión (hilo) por control que se usa para jugar: el del audio y, con la opción experimental de
+        2 controles, también el segundo."""
+        import ds4_config as conf
+        import ds4_multi
         from ds4_xbox import write_status
+        sessions = {}                    # ruta -> (hilo, número de control, aviso para terminar)
         while not self.stop.is_set():
-            paths = find_ds4_path()
-            if not paths:
+            try:
+                want = {p: slot for slot, (p, _ser) in enumerate(ds4_multi.players(conf.load()), start=1)}
+            except Exception as exc:  # noqa: BLE001 - nunca tumbar la bandeja
+                self.log(f"Mouse/teclas: error {exc!r}")
+                want = {}
+            if not want:
                 write_status("sin_control")
-            if paths:
-                try:
-                    self._session(paths[0])
-                except Exception as exc:  # noqa: BLE001 - nunca tumbar la bandeja
-                    self.log(f"Mouse/teclas: error {exc!r}")
+            for p, (th, slot, quit_) in list(sessions.items()):
+                if not th.is_alive():
+                    del sessions[p]
+                elif want.get(p) != slot:
+                    quit_.set()          # ya no se usa (o cambió de número): termina y se vuelve a abrir
+            for p, slot in want.items():
+                if p not in sessions:
+                    quit_ = threading.Event()
+                    th = threading.Thread(target=self._safe_session, args=(p, slot, quit_), daemon=True)
+                    sessions[p] = (th, slot, quit_)
+                    th.start()
             self.stop.wait(2)
+        for _th, _slot, quit_ in sessions.values():
+            quit_.set()
 
-    def _session(self, path):
+    def _safe_session(self, path, slot, quit_):
+        try:
+            self._session(path, slot, quit_)
+        except Exception as exc:  # noqa: BLE001 - nunca tumbar la bandeja
+            self.log(f"Mouse/teclas (control {slot}): error {exc!r}")
+
+    def _session(self, path, slot=1, quit_=None):
         import ds4_config as conf
         from ds4_audio import enable_full_mode
         from probe_ds4 import FILE_SHARE_RW, GENERIC_READ, GENERIC_WRITE, INVALID, OPEN_EXISTING, k32
@@ -254,11 +276,13 @@ class Mapper:
         last_touch = None
         batt, next_batt, batt_written = None, 0.0, 0.0
         from ds4_xbox import RumbleOut, XboxPad, write_status
-        xbox, rumble_out = XboxPad(self.log), RumbleOut(h)     # control de Xbox virtual (ds4_xbox.py)
+        xbox, rumble_out = XboxPad(self.log), RumbleOut(h, slot, path)     # control de Xbox virtual (ds4_xbox.py)
+        second = slot != 1               # segundo control: solo juego (sin atajos ni mouse), con su propia luz
+        light2 = None
         xbox_retry, xbox_state, xbox_written = 0.0, None, 0.0
         t_prev = time.perf_counter()
         try:
-            while not self.stop.is_set():
+            while not self.stop.is_set() and not (quit_ and quit_.is_set()):
                 if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
                     break
                 st = parse_state(buf.raw[:n.value])
@@ -270,11 +294,21 @@ class Mapper:
                     next_batt = now + 1.0
                     b = conf.battery_from_state(st["estado"])
                     if b != batt or now - batt_written >= 5:
-                        conf.write_battery(*b)
+                        conf.write_battery(*b, slot=slot)
                         batt_written = now
                         if b != batt and self.on_battery:
-                            self.on_battery(*b)
+                            if second:
+                                self.on_battery(*b, slot=slot)
+                            else:
+                                self.on_battery(*b)
                         batt = b
+                    if second:           # su luz (con audio en los 2 la pone el envío)
+                        low = conf.battery_low({"pct": batt[0], "cargando": batt[1]})
+                        rgb = conf.light_rgb(conf.LOW_BATTERY_COLOR, max(cfg["brillo"], 60)) if low else \
+                            conf.light_rgb(cfg.get("color_control2") or "ff2020", cfg["brillo"])
+                        if tuple(rgb) != light2:
+                            light2 = tuple(rgb)
+                            rumble_out.set_light(rgb, now)
                 if now >= next_cfg:
                     next_cfg = now + 0.5
                     m = conf.mtime()
@@ -284,7 +318,7 @@ class Mapper:
                 # Atajos: se disparan cuando la combinación queda completa (no mientras se mantiene).
                 # (en pausa mientras la ventana graba una combinación nueva)
                 # Con mouse y teclas activado no hay atajos de volumen: L2/R2 y el panel hacen clic.
-                combos = {} if time.time() < cfg.get("atajos_pausa", 0) else \
+                combos = {} if second or time.time() < cfg.get("atajos_pausa", 0) else \
                     {k: set(v) for k, v in cfg["atajos"].items() if len(v) >= 2
                      and not (cfg["mouse_activo"] and k in conf.VOLUME_SHORTCUTS)}
                 in_combo = set()
@@ -317,20 +351,21 @@ class Mapper:
                         xbox.open()
                 elif xbox.active:
                     xbox.close()
+                mouse_on = cfg["mouse_activo"] and not second      # el mouse es solo del control del audio
                 if xbox.active:
-                    if cfg["mouse_activo"]:
+                    if mouse_on:
                         xbox.neutral()
                     else:
                         xbox.update(st, in_combo, bool(cfg.get("xbox_panel")), now)
-                r = xbox.pending_rumble(bool(cfg.get("xbox_vibracion")) and not cfg["mouse_activo"], now)
+                r = xbox.pending_rumble(bool(cfg.get("xbox_vibracion")) and not mouse_on, now)
                 if r:
                     rumble_out.send(*r, now)
-                state = ("pausa" if cfg["mouse_activo"] else "activo") if xbox.active else \
+                state = ("pausa" if mouse_on else "activo") if xbox.active else \
                     ("error" if cfg.get("xbox_activo") and xbox.error else "apagado")
-                if state != xbox_state or now - xbox_written >= 5:
+                if not second and (state != xbox_state or now - xbox_written >= 5):
                     write_status(state, xbox.error if state == "error" else None)
                     xbox_state, xbox_written = state, now
-                if not cfg["mouse_activo"]:
+                if not mouse_on:
                     for btn, action in held.items():
                         do_action(action, False)
                     held.clear()
@@ -402,5 +437,6 @@ class Mapper:
             except OSError:
                 pass
             rumble_out.close()
-            write_status("sin_control")
+            if not second:
+                write_status("sin_control")
             k32.CloseHandle(h)

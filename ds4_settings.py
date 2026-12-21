@@ -63,7 +63,10 @@ def shown_input(name):
 def controller_status():
     try:
         from probe_ds4 import find_ds4_path
-        return t("DS4 conectado por Bluetooth") if find_ds4_path() else t("DS4 no conectado")
+        n = len(find_ds4_path())
+        if n > 1:
+            return t("{n} controles DS4 conectados por Bluetooth", n=n)
+        return t("DS4 conectado por Bluetooth") if n else t("DS4 no conectado")
     except Exception:  # noqa: BLE001
         return t("Estado del DS4 desconocido")
 
@@ -149,13 +152,13 @@ class MicTest:
 
     def _start_direct(self):
         from ds4_mic import Ds4Mic
-        from probe_ds4 import find_ds4_path
-        paths = find_ds4_path()
-        if not paths:
+        import ds4_multi
+        path = ds4_multi.audio_path()
+        if not path:
             self.error = t("El DS4 no está conectado por Bluetooth.")
             return False
         try:
-            self.mic = Ds4Mic(paths[0], self.dec.feed, self.on_status,
+            self.mic = Ds4Mic(path, self.dec.feed, self.on_status,
                               gain=0 if self.muted else conf.mic_gain_byte(self.get_gain()))
             self.mic.start()
         except SystemExit as exc:
@@ -320,13 +323,13 @@ class ControllerTest:
     def start(self):
         if self.stop:
             return
-        from probe_ds4 import find_ds4_path
-        paths = find_ds4_path()
-        if not paths:
+        import ds4_multi
+        path = ds4_multi.audio_path()          # la prueba es del control del audio
+        if not path:
             self.error = t("El DS4 no está conectado por Bluetooth.")
             return
         self.error = None
-        self.path = paths[0]
+        self.path = path
         self.stop = threading.Event()
         threading.Thread(target=self._read, args=(self.stop,), daemon=True).start()
 
@@ -392,11 +395,12 @@ class ControllerTest:
         if self.h_w is None:
             if not strong and not weak:
                 return
-            paths = find_ds4_path()
-            if not paths:
+            import ds4_multi
+            path = ds4_multi.audio_path()
+            if not path:
                 return
             try:
-                self.h_w = open_ds4(paths[0])
+                self.h_w = open_ds4(path)
             except SystemExit:
                 return
             self.direct_ctrl = control_block(0x40, (0x00, 0x00, 0x20))   # luz azul tenue, como sin el programa
@@ -496,6 +500,8 @@ class SettingsWindow:
         self.batt_icon.pack(side="left", padx=(14, 4))
         self.batt_label = ttk.Label(self.batt_box)
         self.batt_label.pack(side="left")
+        self.batt2_label = ttk.Label(top)          # segundo control (opción experimental)
+        self._batt2_shown = "unset"
         self._batt_shown, self._next_batt = "unset", 0.0
         self._status_text, self._next_status, self._ctl_retry = None, time.monotonic() + 2, 0.0
         # Silenciar: siempre a mano, arriba a la derecha.
@@ -531,6 +537,8 @@ class SettingsWindow:
         tab_help = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_help, text="  " + t("Ayuda") + "  ")
         self.build_help(tab_help)
+        tab_exp = ttk.Frame(tabs, padding=(8, 6))
+        tabs.add(tab_exp, text="  " + t("Experimental") + "  ")
         tab_about = ttk.Frame(tabs, padding=(16, 12))
         tabs.add(tab_about, text="  " + t("Acerca de") + "  ")
         self.build_about(tab_about)
@@ -775,6 +783,7 @@ class SettingsWindow:
         self.show_preset()
         self.build_xbox(tab_xbox)
         self.build_games(tab_games)
+        self.build_multi(tab_exp)
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
 
@@ -805,7 +814,8 @@ class SettingsWindow:
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
-                    self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on):
+                    self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on, self.mx_on, self.mx_mode,
+                    self.mx_color):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -909,6 +919,100 @@ class SettingsWindow:
         Tooltip(cb, tip)
         Tooltip(info, tip)
         return fr
+
+    # Dos controles a la vez (experimental, ds4_multi.py)
+    def build_multi(self, tab):
+        import ds4_multi
+        tab.columnconfigure(0, weight=1)
+        ttk.Label(tab, text=t("⚠ Experimental: puede fallar. Si algo no anda bien, desactívalo y todo vuelve a como "
+                              "estaba."), foreground=C["warn"], wraplength=620).grid(row=0, column=0, sticky="w",
+                                                                                   pady=(0, 6))
+        box = ttk.LabelFrame(tab, text=t("Dos controles a la vez"), padding=(10, 6))
+        box.grid(row=1, column=0, sticky="ew", pady=4)
+        self.mx_on = tk.BooleanVar(value=bool(self.cfg["multi_activo"]))
+        self.check_tip(box, 0, t("Usar 2 controles"), self.mx_on,
+                       t("Con 2 DS4 conectados por Bluetooth, elige qué hace cada uno. Desactivado, la app usa solo "
+                         "el primer control que encuentra."))
+        self.mx_mode = tk.StringVar(value=self.cfg["multi_modo"])
+        tips = {"elegir": t("El audio y el micrófono van al control que elijas abajo. El otro funciona como un control "
+                            "normal de Windows, sin las funciones de esta app."),
+                "jugar": t("Los dos sirven para jugar: con la pestaña Xbox activada aparecen 2 controles de Xbox "
+                           "(jugador 1 y 2). Cada uno tiene su batería, su luz y su vibración. El audio, el micrófono, "
+                           "el mouse y los atajos van solo al control elegido."),
+                "audio_dos": t("Como el anterior, y además el mismo sonido sale por los dos controles. El Bluetooth "
+                               "del PC tiene que llevar el doble de audio, así que puede cortarse en los dos. El "
+                               "micrófono funciona solo en el control elegido.")}
+        self.mx_radios = []
+        for r, (key, name) in enumerate(ds4_multi.MODES.items(), start=1):
+            fr = ttk.Frame(box)
+            fr.grid(row=r, column=0, columnspan=3, sticky="w", padx=(22, 0), pady=1)
+            rb = ttk.Radiobutton(fr, text=t(name), value=key, variable=self.mx_mode)
+            rb.pack(side="left")
+            info = ttk.Label(fr, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
+            info.pack(side="left", padx=(6, 0))
+            Tooltip(rb, tips[key])
+            Tooltip(info, tips[key])
+            self.mx_radios.append(rb)
+
+        who = ttk.LabelFrame(tab, text=t("Controles"), padding=(10, 6))
+        who.grid(row=2, column=0, sticky="ew", pady=4)
+        lab = ttk.Label(who, text=t("Audio y micrófono en:"))
+        lab.grid(row=0, column=0, sticky="w", pady=3)
+        self.mx_audio = tk.StringVar()
+        self.mx_serials = {}
+        self.mx_box = ttk.Combobox(who, textvariable=self.mx_audio, state="readonly", width=30)
+        self.mx_box.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=3)
+        tip = t("Para saber cuál es cuál: el control del audio tiene la luz del audio y el otro, la luz del control 2.")
+        for w in (lab, self.mx_box):
+            Tooltip(w, tip)
+        ttk.Button(who, text=t("Actualizar"), command=self.refresh_multi).grid(row=0, column=2, padx=(8, 0))
+        self.mx_color = self.color(who, 1, t("Luz del control 2:"), self.cfg["color_control2"])
+        self.mx_status = ttk.Label(who, text="", foreground=C["muted"], wraplength=600)
+        self.mx_status.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.mx_on.trace_add("write", lambda *_: self.show_multi_enabled())
+        self.mx_choice = self.cfg.get("control_audio", "")      # se guarda solo si lo eliges tú en la lista
+        self.mx_box.bind("<<ComboboxSelected>>", lambda e: self.choose_audio_controller())
+        self.refresh_multi()
+        self.show_multi_enabled()
+
+    def refresh_multi(self):
+        """Lista de controles conectados (en segundo plano: leer la serie abre cada control)."""
+        def look():
+            import ds4_multi
+            try:
+                found = ds4_multi.controllers()
+            except Exception:  # noqa: BLE001
+                found = []
+            self.root.after(0, lambda: self.fill_multi(found))
+        threading.Thread(target=look, daemon=True).start()
+
+    def fill_multi(self, found):
+        import ds4_multi
+        saved = (self.mx_choice or "").lower()
+        self.mx_serials = {}
+        for _p, ser in found:
+            if ser:
+                self.mx_serials[t("Control {nombre} (conectado)", nombre=ds4_multi.short_name(ser))] = ser
+        if saved and saved not in self.mx_serials.values():
+            self.mx_serials[t("Control {nombre} (no conectado)", nombre=ds4_multi.short_name(saved))] = saved
+        names = list(self.mx_serials)
+        self.mx_box.config(values=names)
+        chosen = next((n for n, s in self.mx_serials.items() if s == saved), names[0] if names else "")
+        if chosen != self.mx_audio.get():
+            self.mx_audio.set(chosen)
+        n = len(found)
+        self.mx_status.config(text=t("Conectados ahora: {n}.", n=n) + (
+            "" if n > 1 else "  " + t("Conecta el segundo DS4 por Bluetooth y pulsa Actualizar.")))
+
+    def choose_audio_controller(self):
+        self.mx_choice = self.mx_serials.get(self.mx_audio.get(), self.mx_choice)
+        self.schedule_apply()
+
+    def show_multi_enabled(self):
+        state = "normal" if self.mx_on.get() else "disabled"
+        for rb in self.mx_radios:
+            rb.config(state=state)
+        self.mx_box.config(state="readonly" if self.mx_on.get() else "disabled")
 
     # Configuración por juego (ds4_games.py: la aplica la bandeja)
     def build_games(self, tab):
@@ -1409,6 +1513,10 @@ class SettingsWindow:
                               if self.action_key(v.get()) != "(nada)"},
             "mover_audio_apps": bool(self.move_apps.get()),
             "perfiles_juego": bool(self.g_on.get()),
+            "multi_activo": bool(self.mx_on.get()),
+            "multi_modo": self.mx_mode.get(),
+            "control_audio": self.mx_choice,
+            "color_control2": self.mx_color.get(),
             "juegos": [dict(g) for g in self.games],
             "xbox_activo": bool(self.x_on.get()),
             "xbox_vibracion": bool(self.x_rumble.get()),
@@ -1456,7 +1564,8 @@ class SettingsWindow:
             return
         if cfg == self.cfg:
             return
-        restart = any(cfg[k] != self.cfg[k] for k in ("modo", "perfil_parlante", "perfil_audifonos", "entrada"))
+        restart = any(cfg[k] != self.cfg[k] for k in ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
+                                                      "multi_activo", "multi_modo", "control_audio"))
         if cfg["renombrar_salida"] != self.cfg["renombrar_salida"]:
             import ds4_devname
             ds4_devname.apply(cfg)
@@ -1516,6 +1625,11 @@ class SettingsWindow:
         self.m_preset.set(self.presets[preset_of(dict(d, mouse_botones=mapping))])
         self.move_apps.set(bool(d["mover_audio_apps"]))
         self.g_on.set(bool(d["perfiles_juego"]))
+        self.mx_on.set(bool(d["multi_activo"]))
+        self.mx_mode.set(d["multi_modo"])
+        self.mx_color.set(d["color_control2"])
+        self.mx_choice = d.get("control_audio", "")
+        self.mx_color.swatch.config(bg="#" + d["color_control2"])
         self.games = [dict(g) for g in (d.get("juegos") or [])]
         self.refresh_games()
         self.x_on.set(bool(d["xbox_activo"]))
@@ -1588,6 +1702,22 @@ class SettingsWindow:
         self.batt_label.config(text=text, foreground=color if conf.battery_low(b) else C["muted"])
         self.batt_box.pack(side="left")
 
+    def show_battery2(self, b):
+        """Batería del segundo control, al lado de la del primero (solo con 2 controles)."""
+        key = (b["pct"], bool(b["cargando"])) if b else None
+        if key == self._batt2_shown:
+            return
+        self._batt2_shown = key
+        if not b:
+            self.batt2_label.pack_forget()
+            return
+        pct, charging = key
+        text = "  ·  " + t("Control 2: {pct} %", pct=pct) + (" ⚡" if charging else "")
+        low = conf.battery_low(b)
+        self.batt2_label.config(text=text + ("  —  " + t("¡Cárgalo pronto!") if low else ""),
+                                foreground=C["error"] if low else C["muted"])
+        self.batt2_label.pack(side="left")
+
     def status_now(self):
         """Volver a mirar si el DS4 está conectado (en segundo plano: buscarlo tarda un poco)."""
         self._next_status = time.monotonic() + 2
@@ -1604,6 +1734,7 @@ class SettingsWindow:
         if time.monotonic() >= self._next_batt:
             self._next_batt = time.monotonic() + 1.0
             self.show_battery(conf.battery())
+            self.show_battery2(conf.battery(2))
             self.show_xbox()
             self.show_game_status()
         if self._status_text is not None:

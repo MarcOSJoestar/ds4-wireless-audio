@@ -82,16 +82,33 @@ class Supervisor:
         self.detected_at = 0.0      # recién conectado: falta el aviso
         self.battery = None         # (porcentaje, cargando) del control conectado
         self.low_warned = False     # ya se avisó la batería baja (se rearma al cargar)
+        self.low_warned2 = False    # lo mismo, del segundo control (opción experimental)
 
     def battery_text(self):
         if not self.battery:
             return ""
         pct, charging = self.battery
-        return (t("Batería: {pct} % (cargando)", pct=pct) if charging
+        text = (t("Batería: {pct} % (cargando)", pct=pct) if charging
                 else t("Batería: {pct} %", pct=pct))
+        b2 = ds4_config.battery(2)
+        if b2:
+            text += " · " + t("Control 2: {pct} %", pct=b2["pct"]) + (" ⚡" if b2.get("cargando") else "")
+        return text
 
-    def battery_changed(self, pct, charging):
+    def battery_changed(self, pct, charging, slot=1):
         """Lo llama el lector del control (cada vez que cambia la batería)."""
+        if slot != 1:
+            if charging or pct >= ds4_config.LOW_BATTERY_RESET_PCT:
+                self.low_warned2 = False
+            elif pct <= ds4_config.LOW_BATTERY_PCT and not self.low_warned2:
+                self.low_warned2 = True
+                log(f"Batería baja del control 2: {pct} %")
+                self.notify(t("Batería del control 2 baja ({pct} %). Conéctalo con un cable USB para cargarlo.",
+                              pct=pct))
+            self.update_title()
+            if self.icon:
+                self.icon.update_menu()
+            return
         self.battery = (pct, charging)
         if charging or pct >= ds4_config.LOW_BATTERY_RESET_PCT:
             self.low_warned = False
@@ -361,16 +378,14 @@ def restore_controller():
         from ctypes import wintypes
         from probe_ds4 import FILE_SHARE_RW, GENERIC_READ, GENERIC_WRITE, INVALID, OPEN_EXISTING, k32
         from tone_test import control_block, with_crc
-        paths = find_ds4_path()
-        if not paths:
-            return
-        h = k32.CreateFileW(paths[0], GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
-        if h == INVALID:
-            return
-        r = control_block(0x40, (0x00, 0x00, 0x20))
-        data = with_crc(r)
-        k32.WriteFile(h, data, len(data), ctypes.byref(wintypes.DWORD()), None)
-        k32.CloseHandle(h)
+        for path in find_ds4_path():           # todos (con 2 controles, también el segundo)
+            h = k32.CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None, OPEN_EXISTING, 0, None)
+            if h == INVALID:
+                continue
+            r = control_block(0x40, (0x00, 0x00, 0x20))
+            data = with_crc(r)
+            k32.WriteFile(h, data, len(data), ctypes.byref(wintypes.DWORD()), None)
+            k32.CloseHandle(h)
     except Exception as exc:  # noqa: BLE001 - al salir, nunca fallar por esto
         log(f"No se pudo restaurar la luz: {exc!r}")
 

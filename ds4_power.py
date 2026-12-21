@@ -67,12 +67,11 @@ def disconnect(address):
 
 
 def power_off(path=None):
-    from probe_ds4 import find_ds4_path
     if path is None:
-        paths = find_ds4_path()
-        if not paths:
+        import ds4_multi
+        path = ds4_multi.audio_path()          # el control del audio (con 2 controles, el elegido)
+        if not path:
             return False
-        path = paths[0]
     addr = ds4_address(path)
     return bool(addr) and disconnect(addr)
 

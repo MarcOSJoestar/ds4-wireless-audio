@@ -39,6 +39,8 @@ def keys():
     found += list(ds4_theme.THEMES.values())
     import ds4_games
     found += list(ds4_games.CHOICES.values()) + list(ds4_games.SETTING_NAMES.values())
+    import ds4_multi
+    found += list(ds4_multi.MODES.values())
     found += [a for a in i.ACTIONS if not (a.startswith("F") and a[1:].isdigit())]
     found += [c.DEFAULTS["nombre_salida"], "desde el menú", "sin uso"]
     found += ["panel táctil"] + [i.combo_problem(b, o) for b, o in

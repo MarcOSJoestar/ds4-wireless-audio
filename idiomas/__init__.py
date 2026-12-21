@@ -16,9 +16,10 @@ from idiomas.ui10 import T as _T10
 from idiomas.ui11 import T as _T11
 from idiomas.ui12 import T as _T12
 from idiomas.ui13 import T as _T13
+from idiomas.ui14 import T as _T14
 
 ORDER = ("en", "pt", "fr", "de", "it", "ja", "zh", "ko", "ru", "th", "sv", "pl", "tr")
-ROWS = {**_T1, **_T2, **_T3, **_T4, **_T5, **_T6, **_T7, **_T8, **_T9, **_T10, **_T11, **_T12, **_T13}
+ROWS = {**_T1, **_T2, **_T3, **_T4, **_T5, **_T6, **_T7, **_T8, **_T9, **_T10, **_T11, **_T12, **_T13, **_T14}
 try:
     from idiomas.ayuda import T as _TH
     ROWS.update(_TH)

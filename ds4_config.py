@@ -46,6 +46,11 @@ DEFAULTS = {
     "overlay": True,            # cartel semitransparente en pantalla mientras algo está silenciado
     "overlay_posicion": "arriba_derecha",
     "mover_audio_apps": True,
+    # Dos controles a la vez (experimental, ds4_multi.py).
+    "multi_activo": False,
+    "multi_modo": "jugar",       # elegir / jugar / audio_dos
+    "control_audio": "",         # serie del control que lleva el audio ("" = el primero que aparezca)
+    "color_control2": "ff2020",  # luz del segundo control
     "perfiles_juego": True,      # aplicar la configuración de cada juego de la lista mientras está abierto
     "juegos": None,              # [{nombre, exe, xbox, mouse, vibracion}] (ds4_games.py); None = ninguno   # al abrir: pasar al control los programas que sonaban por la salida anterior
     "notificaciones": True,     # avisos de Windows: DS4 detectado / desconectado / apagado / audio
@@ -105,21 +110,27 @@ def battery_from_state(s):
     return (min(100, level * 10) if charging else min(100, level * 10 + 5)), charging
 
 
-def write_battery(pct, charging):
+def battery_path(slot=1):
+    """bateria.json = control del audio; bateria2.json = segundo control (opción experimental)."""
+    return BATTERY_PATH if slot == 1 else os.path.join(CONFIG_DIR, f"bateria{slot}.json")
+
+
+def write_battery(pct, charging, slot=1):
     try:
         os.makedirs(CONFIG_DIR, exist_ok=True)
-        tmp = BATTERY_PATH + ".tmp"
+        path = battery_path(slot)
+        tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"pct": pct, "cargando": charging, "t": time.time()}, f)
-        os.replace(tmp, BATTERY_PATH)
+        os.replace(tmp, path)
     except OSError:
         pass
 
 
-def battery():
+def battery(slot=1):
     """{pct, cargando} del control conectado, o None si no hay datos recientes."""
     try:
-        with open(BATTERY_PATH, encoding="utf-8") as f:
+        with open(battery_path(slot), encoding="utf-8") as f:
             b = json.load(f)
         return b if time.time() - float(b.get("t", 0)) < BATTERY_STALE_S else None
     except (OSError, ValueError, TypeError):
@@ -134,11 +145,12 @@ def battery_low(b):
 STREAM_INFO_PATH = os.path.join(CONFIG_DIR, "envio.json")
 
 
-def write_stream_info(port, output=None):
+def write_stream_info(port, output=None, mirror=None):
+    """`mirror`: ruta del segundo control si el envío también le manda audio (para pedirle la vibración)."""
     os.makedirs(CONFIG_DIR, exist_ok=True)
     tmp = STREAM_INFO_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"puerto_comandos": port, "pid": os.getpid(), "salida": output}, f)
+        json.dump({"puerto_comandos": port, "pid": os.getpid(), "salida": output, "espejo": mirror}, f)
     os.replace(tmp, STREAM_INFO_PATH)
 
 
@@ -169,10 +181,11 @@ def stream_command_port():
         return None
 
 
-def rumble_packet(strong, weak, ms):
-    """Orden de vibración: motor fuerte (izq.) y suave (der.) 0-255, durante `ms` milisegundos."""
+def rumble_packet(strong, weak, ms, slot=1):
+    """Orden de vibración: motor fuerte (izq.) y suave (der.) 0-255, durante `ms` milisegundos.
+    `slot` 2 = el segundo control (solo si el envío también le manda audio)."""
     return b"R" + bytes([max(0, min(255, int(strong))), max(0, min(255, int(weak)))]) + \
-        max(0, min(65535, int(ms))).to_bytes(2, "little")
+        max(0, min(65535, int(ms))).to_bytes(2, "little") + (bytes([2]) if slot == 2 else b"")
 
 
 def speaker_volume(cfg):

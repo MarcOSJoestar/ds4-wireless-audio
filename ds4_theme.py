@@ -162,6 +162,11 @@ def setup(root, cfg):
     style.map("TCheckbutton", background=[("active", C["button_active"])],
               indicatorbackground=[("selected", field)], indicatorforeground=[("selected", acc)],
               foreground=[("disabled", off)])
+    style.configure("TRadiobutton", background=bg, foreground=fg, indicatorbackground=field,
+                    indicatorforeground=acc, indicatormargin=2)
+    style.map("TRadiobutton", background=[("active", C["button_active"])],
+              indicatorbackground=[("selected", field)], indicatorforeground=[("selected", acc)],
+              foreground=[("disabled", off)])
     style.configure("TCombobox", fieldbackground=field, foreground=fg, background=C["button_bg"], arrowcolor=fg)
     style.map("TCombobox", fieldbackground=[("readonly", field), ("disabled", bg)],
               foreground=[("readonly", fg), ("disabled", off)],

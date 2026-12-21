@@ -155,34 +155,65 @@ class XboxPad:
 
 
 class RumbleOut:
-    """Hace vibrar el DS4: por el envío de audio si está corriendo (así no se corta), o directo al control."""
+    """Hace vibrar el DS4 (y pone la luz del segundo control): por el envío de audio si ese control está en el
+    envío (así el audio no se corta), o escribiendo directo al control."""
 
-    def __init__(self, handle):
+    def __init__(self, handle, slot=1, path=None):
         import socket
-        self.h = handle
+        self.h, self.slot, self.path = handle, slot, path
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.port, self.port_at = None, 0.0
         self.direct = None
+        self.rgb = (0x00, 0x00, 0x20)    # luz azul tenue, como sin el programa
+
+    def _stream_port(self, now):
+        """Puerto del envío si el envío maneja este control (el del audio, o el segundo con audio en los 2)."""
+        import ds4_config as conf
+        if now - self.port_at > 1.0:
+            self.port_at = now
+            port = conf.stream_command_port()
+            if port and self.slot != 1:
+                info = conf.stream_info() or {}
+                if not self.path or info.get("espejo") != self.path:
+                    port = None
+            self.port = port
+        return self.port
 
     def send(self, strong, weak, ms, now):
         import ds4_config as conf
-        if now - self.port_at > 1.0:
-            self.port, self.port_at = conf.stream_command_port(), now
-        if self.port:
+        port = self._stream_port(now)
+        if port:
             try:
-                self.sock.sendto(conf.rumble_packet(strong, weak, ms), ("127.0.0.1", self.port))
+                self.sock.sendto(conf.rumble_packet(strong, weak, ms, self.slot), ("127.0.0.1", port))
                 return
             except OSError:
                 self.port = None
-        import ctypes
-        from ctypes import wintypes
-        from probe_ds4 import k32
-        from tone_test import control_block, with_crc
         if self.direct is None:
             if not strong and not weak:
                 return
-            self.direct = control_block(0x40, (0x00, 0x00, 0x20))   # luz azul tenue, como sin el programa
+            self._new_direct()
         self.direct[7], self.direct[6] = int(strong), int(weak)
+        self._write()
+
+    def set_light(self, rgb, now):
+        """Color de la luz (solo si este control no lo maneja el envío de audio)."""
+        self.rgb = tuple(rgb)
+        if self._stream_port(now):
+            return
+        if self.direct is None:
+            self._new_direct()
+        self.direct[8:11] = bytes(self.rgb)
+        self._write()
+
+    def _new_direct(self):
+        from tone_test import control_block
+        self.direct = control_block(0x40, self.rgb)
+
+    def _write(self):
+        import ctypes
+        from ctypes import wintypes
+        from probe_ds4 import k32
+        from tone_test import with_crc
         data = with_crc(self.direct)
         k32.WriteFile(self.h, data, len(data), ctypes.byref(wintypes.DWORD()), None)
 

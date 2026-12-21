@@ -128,7 +128,8 @@ HEADPHONES_BIT = 0x20     # byte 32 del reporte 0x11 por Bluetooth: bit 5 = aud�
 EXIT_JACK_CHANGED = 3     # código de salida: reiniciar ya (cambió el jack o una opción que cambia el formato)
 EXIT_POWERED_OFF = 4      # código de salida: se apagó el control por inactividad
 VOLUME_RAMP_S = 0.012     # subida de volumen: un paso (de 79) cada 12 ms -> de 0 al máximo en ~1 s
-RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada")   # requieren reiniciar el envío
+RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
+                "multi_activo", "multi_modo", "control_audio")   # requieren reiniciar el envío
 
 
 def open_ds4(path):
@@ -186,6 +187,41 @@ def watch_activity(path, activity, stop):
             prev = buttons
     finally:
         k32.CloseHandle(h)
+
+
+class Mirror:
+    """Segundo control con el mismo audio (opción experimental "audio en los 2"). Escribe en su propio hilo:
+    si ese control se atrasa o se desconecta, el del audio principal no se entera."""
+
+    def __init__(self, path):
+        self.path = path
+        self.h = open_ds4(path)
+        enable_full_mode(self.h)
+        self.queue = collections.deque(maxlen=12)       # si se atrasa, se pierde lo más viejo
+        self.ready = threading.Event()
+        self.dead = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def put(self, data):
+        if not self.dead:
+            self.queue.append(data)
+            self.ready.set()
+
+    def _run(self):
+        written = wintypes.DWORD()
+        while not self.dead:
+            self.ready.wait(0.5)
+            self.ready.clear()
+            while self.queue and not self.dead:
+                data = self.queue.popleft()
+                if not k32.WriteFile(self.h, data, len(data), ctypes.byref(written), None):
+                    print(f"{time.strftime('%H:%M:%S')} Segundo control: no responde (¿se apagó?)")
+                    self.close()
+
+    def close(self):
+        if not self.dead:
+            self.dead = True
+            k32.CloseHandle(self.h)
 
 
 class MicLink:
@@ -296,10 +332,13 @@ def main():
     if args.cable:
         args.loopback = True     # misma tubería en vivo, pero leyendo del cable virtual
 
-    paths = find_ds4_path()
-    if not paths:
-        sys.exit("No encontré el DS4.")
     import ds4_config
+    import ds4_multi
+    found = ds4_multi.controllers()
+    order = ds4_multi.ordered(ds4_config.load() if args.auto else {}, found)
+    if not order:
+        sys.exit("No encontré el DS4.")
+    paths = [order[0][0]]                  # el control del audio (con 2 controles, el elegido)
     # Señal para la ventana: mientras exista, el micrófono se pide por aquí y no abriendo el control aparte.
     stream_mutex = k32.CreateMutexW(None, False, ds4_config.STREAM_MUTEX)  # noqa: F841 - vive hasta salir
     h = open_ds4(paths[0])
@@ -346,12 +385,25 @@ def main():
     print(f"Formato: {'mono' if args.mono else 'dual'}, bitpool {args.bitpool}, reporte 0x{report_id:02X} con "
           f"{FRAMES_PER_REPORT} tramas cada {PERIOD * 1000:.0f} ms, reserva {lead_reports * PERIOD * 1000:.0f} ms")
 
+    mirror = [None]                       # segundo control con el mismo audio (experimental)
+    ctl2 = {"rgb": b"\x20\x00\x00", "strong": 0, "weak": 0}
+
     def send(report):
         written = wintypes.DWORD()
         data = with_crc(report)
+        m = mirror[0]
+        if m and not m.dead:
+            r2 = bytearray(report)
+            r2[2] = 0xA0                                   # sin micrófono: ese va solo al control principal
+            if r2[0] == 0x11 and len(r2) == len(ctrl):    # bloque de control: su luz y su vibración
+                r2[23] = 0
+                r2[8:11] = ctl2["rgb"]
+                r2[7], r2[6] = ctl2["strong"], ctl2["weak"]
+            m.put(with_crc(r2))
         return k32.WriteFile(h, data, len(data), ctypes.byref(written), None)
 
     ctrl = control_block(args.vol, tuple(bytes.fromhex(args.rgb)))   # color = audio activo
+    next_mirror_check = 0.0
     if args.ctrl25 is not None:
         ctrl[25] = args.ctrl25         # byte de configuración de audio (0x85 en capturas de la PS4 con parlante)
     # Volumen de audífonos (21/22, izquierdo/derecho) y parlante (24): arranca en 0 y sube de a poco hasta
@@ -392,7 +444,9 @@ def main():
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     cmd_sock.bind(("127.0.0.1", 0))
     cmd_sock.setblocking(False)
-    ds4_config.write_stream_info(cmd_sock.getsockname()[1], "audifonos" if headphones else "parlante")
+    output_kind = "audifonos" if headphones else "parlante"
+    ds4_config.write_stream_info(cmd_sock.getsockname()[1], output_kind)
+    rumble2_until = 0.0
     rumble_until = 0.0
     # Volumen: las subidas van de a un paso (gradual, sin saltos bruscos al oído); las bajadas, de inmediato.
     next_vol_step = 0.0
@@ -404,6 +458,11 @@ def main():
         if low_batt:
             return bytes(ds4_config.light_rgb(ds4_config.LOW_BATTERY_COLOR, max(cfg["brillo"], 60)))
         return bytes(ds4_config.light_rgb(cfg["color_audifonos" if headphones else "color_parlante"], cfg["brillo"]))
+
+    def light2(cfg):
+        if ds4_config.battery_low(ds4_config.battery(2)):
+            return bytes(ds4_config.light_rgb(ds4_config.LOW_BATTERY_COLOR, max(cfg["brillo"], 60)))
+        return bytes(ds4_config.light_rgb(cfg.get("color_control2") or "ff2020", cfg["brillo"]))
 
     t0 = time.perf_counter()
     t_next = t0 - lead_reports * PERIOD   # los primeros reportes salen sin esperar (reserva)
@@ -439,6 +498,28 @@ def main():
                         activity[0] = time.monotonic()      # el plazo cuenta desde el cambio
                     idle = {"on": bool(new["apagado_auto"]), "min": float(new["apagado_min"])}
                     live_cfg = new
+            if args.auto and time.perf_counter() >= next_mirror_check:
+                # Segundo control con el mismo audio: conectarlo (o reconectarlo) cuando aparezca.
+                next_mirror_check = time.perf_counter() + 3.0
+                want = ds4_multi.mirror_path(live_cfg)
+                cur = mirror[0]
+                if cur and (cur.dead or cur.path != want):
+                    cur.close()
+                    mirror[0] = None
+                if want and not mirror[0]:
+                    try:
+                        mirror[0] = Mirror(want)
+                        print(f"{time.strftime('%H:%M:%S')} Segundo control: también con audio")
+                    except SystemExit:
+                        pass
+                if mirror[0]:
+                    rgb = light2(live_cfg)
+                    if rgb != ctl2["rgb"] or cur is not mirror[0]:
+                        ctl2["rgb"] = rgb
+                        send(ctrl)
+                if (cur is None) != (mirror[0] is None):
+                    ds4_config.write_stream_info(cmd_sock.getsockname()[1], output_kind,
+                                                 mirror[0].path if mirror[0] else None)
             if args.auto and time.perf_counter() >= next_batt_check:
                 next_batt_check = time.perf_counter() + 0.5
                 b = ds4_config.battery()
@@ -486,7 +567,11 @@ def main():
                     pkt = cmd_sock.recv(64)
                 except OSError:                      # nada pendiente
                     break
-                if len(pkt) == 5 and pkt[:1] == b"R":
+                if len(pkt) == 6 and pkt[:1] == b"R" and pkt[5] == 2:      # segundo control
+                    ctl2["strong"], ctl2["weak"] = pkt[1], pkt[2]
+                    rumble2_until = now + int.from_bytes(pkt[3:5], "little") / 1000
+                    send(ctrl)
+                elif len(pkt) == 5 and pkt[:1] == b"R":
                     ctrl[7], ctrl[6] = pkt[1], pkt[2]     # 7 = motor fuerte (izq.), 6 = suave (der.)
                     rumble_until = now + int.from_bytes(pkt[3:5], "little") / 1000
                     send(ctrl)
@@ -498,6 +583,10 @@ def main():
             if rumble_until and now >= rumble_until:
                 rumble_until = 0.0
                 ctrl[6] = ctrl[7] = 0
+                send(ctrl)
+            if rumble2_until and now >= rumble2_until:
+                rumble2_until = 0.0
+                ctl2["strong"] = ctl2["weak"] = 0
                 send(ctrl)
             if mic.on and now >= next_keepalive:
                 next_keepalive = now + 0.5      # sin esto el control deja de mandar el micrófono
@@ -565,11 +654,15 @@ def main():
         stop.set()
         ds4_config.clear_stream_info()
         cmd_sock.close()
-        if mic.on or ctrl[6] or ctrl[7]:
+        if mic.on or ctrl[6] or ctrl[7] or ctl2["strong"] or ctl2["weak"]:
             mic.end()
             ctrl[2], ctrl[23] = 0xA0, 0x00
             ctrl[6] = ctrl[7] = 0
+            ctl2["strong"] = ctl2["weak"] = 0
             send(ctrl)
+        if mirror[0]:
+            time.sleep(0.05)                     # que alcance a salir lo último
+            mirror[0].close()
         winmm.timeEndPeriod(1)
         proc.kill()
         k32.CloseHandle(h)

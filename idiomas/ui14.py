@@ -283,4 +283,39 @@ T = {
         "Batteriet i handkontroll 2 är lågt ({pct} %). Anslut den med en USB-kabel för att ladda.",
         "Niski poziom baterii kontrolera 2 ({pct} %). Podłącz go kablem USB, aby naładować.",
         "Kumanda 2 pili zayıf (%{pct}). Şarj etmek için USB kablosuyla bağlayın."),
+    "Control {nombre} (conectado, parece no original)": (
+        "Controller {nombre} (connected, seems not genuine)", "Controle {nombre} (conectado, parece não original)",
+        "Manette {nombre} (connectée, semble non officielle)", "Controller {nombre} (verbunden, scheint kein Original)",
+        "Controller {nombre} (connesso, sembra non originale)", "コントローラー {nombre}（接続中・純正品ではない可能性）",
+        "手柄 {nombre}（已连接，疑似非原装）", "컨트롤러 {nombre} (연결됨, 정품이 아닌 것 같음)",
+        "Геймпад {nombre} (подключён, похоже, не оригинал)", "จอย {nombre} (เชื่อมต่อแล้ว ดูเหมือนไม่ใช่ของแท้)",
+        "Handkontroll {nombre} (ansluten, verkar inte vara äkta)", "Kontroler {nombre} (połączony, chyba nieoryginalny)",
+        "Kumanda {nombre} (bağlı, orijinal değil gibi)"),
+    "El control {nombre} parece no ser original: sirve para jugar, pero el audio y el micrófono pueden no funcionar "
+    "(por ejemplo, no detecta los audífonos o suena por el parlante).": (
+        "Controller {nombre} seems not to be genuine: it works for playing, but audio and the microphone may not work "
+        "(for example, it doesn’t detect headphones or plays through the speaker).",
+        "O controle {nombre} parece não ser original: serve para jogar, mas o áudio e o microfone podem não funcionar "
+        "(por exemplo, não detecta os fones ou toca pelo alto-falante).",
+        "La manette {nombre} ne semble pas officielle : elle sert à jouer, mais le son et le micro peuvent ne pas "
+        "fonctionner (par exemple, elle ne détecte pas les écouteurs ou le son sort du haut-parleur).",
+        "Controller {nombre} scheint kein Original zu sein: Zum Spielen geht er, aber Ton und Mikrofon funktionieren "
+        "eventuell nicht (er erkennt z. B. keine Kopfhörer oder spielt über den Lautsprecher).",
+        "Il controller {nombre} sembra non originale: serve per giocare, ma audio e microfono potrebbero non "
+        "funzionare (ad esempio non rileva le cuffie o suona dall’altoparlante).",
+        "コントローラー {nombre} は純正品ではない可能性があります。遊ぶことはできますが、音声とマイクは動かない"
+        "ことがあります（ヘッドホンを検出しない、スピーカーから音が出るなど）。",
+        "手柄 {nombre} 疑似不是原装：可以用来玩，但音频和麦克风可能无法使用（例如检测不到耳机，或从扬声器出声）。",
+        "컨트롤러 {nombre}는 정품이 아닌 것 같습니다. 플레이는 되지만 오디오와 마이크는 안 될 수 있습니다(예: "
+        "헤드폰을 감지하지 못하거나 스피커로 소리가 남).",
+        "Геймпад {nombre}, похоже, не оригинальный: играть на нём можно, но звук и микрофон могут не работать "
+        "(например, он не видит наушники или звук идёт через динамик).",
+        "จอย {nombre} ดูเหมือนไม่ใช่ของแท้: ใช้เล่นได้ แต่เสียงและไมค์อาจใช้ไม่ได้ (เช่น ไม่ตรวจพบหูฟัง "
+        "หรือเสียงออกลำโพง)",
+        "Handkontroll {nombre} verkar inte vara äkta: den går att spela med, men ljud och mikrofon kanske inte "
+        "fungerar (den känner till exempel inte av hörlurar eller spelar genom högtalaren).",
+        "Kontroler {nombre} chyba nie jest oryginalny: można na nim grać, ale dźwięk i mikrofon mogą nie działać "
+        "(na przykład nie wykrywa słuchawek albo gra przez głośnik).",
+        "{nombre} kumandası orijinal değil gibi görünüyor: oynamak için kullanılabilir ama ses ve mikrofon "
+        "çalışmayabilir (örneğin kulaklığı algılamaz ya da ses hoparlörden gelir)."),
 }

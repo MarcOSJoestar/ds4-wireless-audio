@@ -45,6 +45,16 @@ def short_name(ser):
     return "…" + ser[-4:].upper() if ser else "?"
 
 
+def maybe_clone(ser):
+    """¿Parece un DS4 no original? Su dirección Bluetooth tiene marcado el bit de "grupo" (el más bajo del
+    primer byte), que ningún aparato real usa: las copias suelen inventarse la dirección. Estas copias
+    imitan mal el audio (detección de audífonos, parlante)."""
+    try:
+        return len(ser) == 12 and bool(int(ser[:2], 16) & 0x01)
+    except ValueError:
+        return False
+
+
 def controllers():
     """[(ruta, serie)] de los DS4 conectados por Bluetooth."""
     return [(p, serial(p)) for p in find_ds4_path()]
@@ -62,6 +72,7 @@ def ordered(cfg=None, found=None):
     found = controllers() if found is None else found
     if not found:
         return []
+    found = sorted(found, key=lambda c: maybe_clone(c[1]))    # sin elección, el audio va a uno original
     if not active(cfg):
         return found[:1]
     want = (cfg.get("control_audio") or "").lower()

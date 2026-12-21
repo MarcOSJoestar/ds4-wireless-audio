@@ -965,7 +965,7 @@ class SettingsWindow:
         lab.grid(row=0, column=0, sticky="w", pady=3)
         self.mx_audio = tk.StringVar()
         self.mx_serials = {}
-        self.mx_box = ttk.Combobox(who, textvariable=self.mx_audio, state="readonly", width=30)
+        self.mx_box = ttk.Combobox(who, textvariable=self.mx_audio, state="readonly", width=44)
         self.mx_box.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=3)
         tip = t("Para saber cuál es cuál: el control del audio tiene la luz del audio y el otro, la luz del control 2.")
         for w in (lab, self.mx_box):
@@ -997,9 +997,15 @@ class SettingsWindow:
         import ds4_multi
         saved = (self.mx_choice or "").lower()
         self.mx_serials = {}
+        clones = []
         for _p, ser in found:
             if ser:
-                self.mx_serials[t("Control {nombre} (conectado)", nombre=ds4_multi.short_name(ser))] = ser
+                name = ds4_multi.short_name(ser)
+                if ds4_multi.maybe_clone(ser):
+                    clones.append(name)
+                    self.mx_serials[t("Control {nombre} (conectado, parece no original)", nombre=name)] = ser
+                else:
+                    self.mx_serials[t("Control {nombre} (conectado)", nombre=name)] = ser
         if saved and saved not in self.mx_serials.values():
             self.mx_serials[t("Control {nombre} (no conectado)", nombre=ds4_multi.short_name(saved))] = saved
         names = list(self.mx_serials)
@@ -1009,7 +1015,10 @@ class SettingsWindow:
             self.mx_audio.set(chosen)
         n = len(found)
         self.mx_status.config(text=t("Conectados ahora: {n}.", n=n) + (
-            "" if n > 1 else "  " + t("Conecta el segundo DS4 por Bluetooth y pulsa Actualizar.")))
+            "" if n > 1 else "  " + t("Conecta el segundo DS4 por Bluetooth y pulsa Actualizar.")) + "".join(
+            "\n⚠ " + t("El control {nombre} parece no ser original: sirve para jugar, pero el audio y el micrófono "
+                        "pueden no funcionar (por ejemplo, no detecta los audífonos o suena por el parlante).",
+                        nombre=c) for c in clones))
 
     def choose_audio_controller(self):
         self.mx_choice = self.mx_serials.get(self.mx_audio.get(), self.mx_choice)

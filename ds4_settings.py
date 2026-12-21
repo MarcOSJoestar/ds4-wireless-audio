@@ -126,6 +126,10 @@ class MicTest:
         self.error = None
         self.status = None
         self.last_audio = 0.0
+        import ds4_multi
+        if ds4_multi.mirror_mode(conf.load()):
+            self.error = t("Con audio en los 2 controles no hay micrófono (pestaña Experimental).")
+            return False
         try:
             self.dec = MicDecoder(self.on_pcm)
         except (OSError, SystemExit) as exc:
@@ -939,9 +943,10 @@ class SettingsWindow:
                 "jugar": t("Los dos sirven para jugar: con la pestaña Xbox activada aparecen 2 controles de Xbox "
                            "(jugador 1 y 2). Cada uno tiene su batería, su luz y su vibración. El audio, el micrófono, "
                            "el mouse y los atajos van solo al control elegido."),
-                "audio_dos": t("Como el anterior, y además el mismo sonido sale por los dos controles. El Bluetooth "
-                               "del PC tiene que llevar el doble de audio, así que puede cortarse en los dos. El "
-                               "micrófono funciona solo en el control elegido.")}
+                "audio_dos": t("Como el anterior, y además el mismo sonido sale por los audífonos de los dos "
+                               "controles (conecta audífonos en los dos). Es solo audio: el micrófono no funciona "
+                               "mientras uses esta opción. El Bluetooth del PC tiene que llevar el doble de audio, así "
+                               "que puede cortarse.")}
         self.mx_radios = []
         for r, (key, name) in enumerate(ds4_multi.MODES.items(), start=1):
             fr = ttk.Frame(box)
@@ -970,6 +975,8 @@ class SettingsWindow:
         self.mx_status = ttk.Label(who, text="", foreground=C["muted"], wraplength=600)
         self.mx_status.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.mx_on.trace_add("write", lambda *_: self.show_multi_enabled())
+        ttk.Label(box, text=t("Con audio en los 2 es solo audio: el micrófono no funciona."), foreground=C["hint"]).grid(
+            row=len(ds4_multi.MODES) + 1, column=0, columnspan=3, sticky="w", padx=(22, 0), pady=(4, 0))
         self.mx_choice = self.cfg.get("control_audio", "")      # se guarda solo si lo eliges tú en la lista
         self.mx_box.bind("<<ComboboxSelected>>", lambda e: self.choose_audio_controller())
         self.refresh_multi()

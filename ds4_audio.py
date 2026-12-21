@@ -348,7 +348,11 @@ def main():
     if args.auto:
         # Todo sale de la configuración que guarda la ventana (ds4_settings.py).
         cfg = ds4_config.load()
-        if cfg["modo"] == "auto":
+        both = ds4_multi.mirror_mode(cfg)      # audio en los audífonos de los 2: siempre formato de audífonos
+        if both:
+            headphones = True
+            print("Audio en los audífonos de los 2 controles (solo audio, sin micrófono)")
+        elif cfg["modo"] == "auto":
             status = read_status(h)
             headphones = bool(status is not None and status & HEADPHONES_BIT)
             watch_jack_changes = True
@@ -545,7 +549,7 @@ def main():
             if now >= next_mic_check:
                 next_mic_check = now + 0.2
                 port = ds4_config.mic_request_port()
-                if port and not mic.on:
+                if port and not mic.on and not (args.auto and ds4_multi.mirror_mode(live_cfg)):
                     print(f"Micrófono armado (prueba de la ventana, puerto {port})")
                     ctrl[2] = 0xA1
                     mic_cfg = ds4_config.load()

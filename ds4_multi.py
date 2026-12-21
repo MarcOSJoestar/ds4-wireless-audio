@@ -4,8 +4,9 @@ Sin la opción experimental se usa el primer DS4 que aparezca, como siempre. Con
   - "elegir": el audio y el micrófono van al control elegido; el otro queda como un control normal de Windows.
   - "jugar": los dos sirven para jugar (dos controles de Xbox virtuales, batería, luz y vibración propias);
     el audio va solo al elegido.
-  - "audio_dos": como "jugar", y además el mismo sonido sale por los dos (puede cortarse: el Bluetooth del PC
-    tiene que llevar el doble de audio).
+  - "audio_dos": como "jugar", y además el mismo sonido sale por los audífonos de los dos (siempre en formato
+    de audífonos: el formato lo elige el envío y es uno solo para los dos). Solo audio: sin micrófono.
+    Puede cortarse: el Bluetooth del PC tiene que llevar el doble de audio.
 
 Cada control se reconoce por su número de serie (la dirección Bluetooth), que solo se guarda en la
 configuración local del usuario.
@@ -16,7 +17,7 @@ from probe_ds4 import FILE_SHARE_RW, INVALID, OPEN_EXISTING, find_ds4_path, k32
 
 MODES = {"elegir": "Solo elegir cuál control usa el audio",
          "jugar": "Jugar con los 2 (el audio va a uno)",
-         "audio_dos": "Jugar con los 2 y audio en los 2"}
+         "audio_dos": "Jugar con los 2 y audio en los audífonos de los 2 (sin micrófono)"}
 PLAYER2_DEFAULT_COLOR = "ff2020"
 
 _hid = ctypes.WinDLL("hid")
@@ -84,6 +85,11 @@ def players(cfg=None, found=None):
     if active(cfg) and cfg.get("multi_modo") in ("jugar", "audio_dos"):
         return o
     return o[:1]
+
+
+def mirror_mode(cfg):
+    """¿Está pedido el audio en los audífonos de los 2? (aunque el segundo todavía no esté conectado)"""
+    return active(cfg) and cfg.get("multi_modo") == "audio_dos"
 
 
 def mirror_path(cfg=None, found=None):

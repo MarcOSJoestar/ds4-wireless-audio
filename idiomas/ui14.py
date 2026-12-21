@@ -64,12 +64,20 @@ T = {
         "Giocare con entrambi (l’audio va a uno)", "2 台で遊ぶ（音声は 1 台だけ）", "两个都用来玩（音频只到一个）",
         "2개로 플레이(오디오는 하나에만)", "Играть на обоих (звук идёт на один)", "เล่นด้วยจอยทั้ง 2 ตัว (เสียงออกตัวเดียว)",
         "Spela med båda (ljudet går till en)", "Graj na obu (dźwięk idzie do jednego)", "İkisiyle de oyna (ses birine gider)"),
-    "Jugar con los 2 y audio en los 2": (
-        "Play with both and audio on both", "Jogar com os 2 e áudio nos 2", "Jouer avec les 2 et le son sur les 2",
-        "Mit beiden spielen und Ton auf beiden", "Giocare con entrambi e audio su entrambi", "2 台で遊び、音声も 2 台に",
-        "两个都用来玩，两个都有音频", "2개로 플레이하고 오디오도 2개에", "Играть на обоих и звук на обоих",
-        "เล่นด้วยจอยทั้ง 2 ตัวและมีเสียงทั้ง 2 ตัว", "Spela med båda och ljud i båda", "Graj na obu i dźwięk na obu",
-        "İkisiyle de oyna ve ses ikisinde"),
+    "Jugar con los 2 y audio en los audífonos de los 2 (sin micrófono)": (
+        "Play with both and audio on both headphones (no microphone)",
+        "Jogar com os 2 e áudio nos fones dos 2 (sem microfone)",
+        "Jouer avec les 2 et le son dans les écouteurs des 2 (sans micro)",
+        "Mit beiden spielen und Ton auf den Kopfhörern beider (ohne Mikrofon)",
+        "Giocare con entrambi e audio nelle cuffie di entrambi (senza microfono)",
+        "2 台で遊び、音声は 2 台のヘッドホンに（マイクなし）",
+        "两个都用来玩，两个手柄的耳机都有音频（无麦克风）",
+        "2개로 플레이하고 두 헤드폰 모두에 오디오(마이크 없음)",
+        "Играть на обоих и звук в наушниках обоих (без микрофона)",
+        "เล่นด้วยจอยทั้ง 2 ตัวและมีเสียงในหูฟังทั้ง 2 ตัว (ไม่มีไมค์)",
+        "Spela med båda och ljud i bådas hörlurar (utan mikrofon)",
+        "Graj na obu i dźwięk w słuchawkach obu (bez mikrofonu)",
+        "İkisiyle de oyna ve ses ikisinin kulaklığında (mikrofonsuz)"),
     "El audio y el micrófono van al control que elijas abajo. El otro funciona como un control normal de Windows, "
     "sin las funciones de esta app.": (
         "Audio and the microphone go to the controller you choose below. The other one works as a normal Windows "
@@ -129,36 +137,73 @@ T = {
         "baterię, podświetlenie i wibracje. Dźwięk, mikrofon, mysz i skróty działają tylko na wybranym kontrolerze.",
         "İkisi de oynamak için kullanılır: Xbox sekmesi açıkken 2 Xbox kumandası görünür (oyuncu 1 ve 2). Her birinin "
         "kendi pili, ışığı ve titreşimi vardır. Ses, mikrofon, fare ve kısayollar yalnızca seçilen kumandaya gider."),
-    "Como el anterior, y además el mismo sonido sale por los dos controles. El Bluetooth del PC tiene que llevar el "
-    "doble de audio, así que puede cortarse en los dos. El micrófono funciona solo en el control elegido.": (
-        "Like the previous one, and the same sound also plays on both controllers. The PC’s Bluetooth has to carry "
-        "twice the audio, so it may cut out on both. The microphone only works on the chosen controller.",
-        "Como o anterior, e além disso o mesmo som sai pelos dois controles. O Bluetooth do PC tem que levar o dobro "
-        "de áudio, então pode cortar nos dois. O microfone funciona só no controle escolhido.",
-        "Comme le précédent, et le même son sort aussi des deux manettes. Le Bluetooth du PC doit transporter deux "
-        "fois plus de son, il peut donc couper sur les deux. Le micro ne fonctionne que sur la manette choisie.",
-        "Wie das vorige, und zusätzlich kommt derselbe Ton aus beiden Controllern. Das Bluetooth des PCs muss doppelt "
-        "so viel Audio übertragen, daher kann es auf beiden aussetzen. Das Mikrofon funktioniert nur am gewählten "
-        "Controller.",
-        "Come il precedente, e in più lo stesso suono esce da entrambi i controller. Il Bluetooth del PC deve "
-        "trasportare il doppio dell’audio, quindi può interrompersi su entrambi. Il microfono funziona solo sul "
-        "controller scelto.",
-        "上と同じで、さらに同じ音が 2 台から出ます。PC の Bluetooth は 2 倍の音声を送るため、両方で音が途切れる"
-        "ことがあります。マイクは選んだコントローラーだけで使えます。",
-        "与上一项相同，并且两个手柄都会播放同样的声音。电脑的蓝牙要传输双倍音频，所以两个手柄都可能断音。"
-        "麦克风只在所选手柄上可用。",
-        "위와 같고, 같은 소리가 두 컨트롤러 모두에서 나옵니다. PC의 블루투스가 두 배의 오디오를 보내야 해서 둘 다 "
-        "끊길 수 있습니다. 마이크는 선택한 컨트롤러에서만 작동합니다.",
-        "Как предыдущий вариант, и вдобавок тот же звук идёт на оба геймпада. Bluetooth ПК должен передавать вдвое "
-        "больше звука, поэтому он может прерываться на обоих. Микрофон работает только на выбранном геймпаде.",
-        "เหมือนตัวเลือกก่อนหน้า และเสียงเดียวกันจะออกที่จอยทั้งสองตัว บลูทูธของพีซีต้องส่งเสียงเป็นสองเท่า "
-        "จึงอาจกระตุกทั้งสองตัว ไมค์ใช้ได้เฉพาะจอยที่เลือก",
-        "Som det förra, och samma ljud spelas dessutom i båda handkontrollerna. Datorns Bluetooth måste föra dubbelt "
-        "så mycket ljud, så det kan hacka i båda. Mikrofonen fungerar bara på den valda handkontrollen.",
-        "Jak poprzednio, a do tego ten sam dźwięk leci na oba kontrolery. Bluetooth komputera musi przesyłać dwa "
-        "razy więcej dźwięku, więc może się przerywać na obu. Mikrofon działa tylko na wybranym kontrolerze.",
-        "Öncekiyle aynı, ayrıca aynı ses iki kumandadan da çıkar. Bilgisayarın Bluetooth'u iki kat ses taşımak "
-        "zorunda olduğundan ikisinde de kesilebilir. Mikrofon yalnızca seçilen kumandada çalışır."),
+    "Como el anterior, y además el mismo sonido sale por los audífonos de los dos controles (conecta audífonos en "
+    "los dos). Es solo audio: el micrófono no funciona mientras uses esta opción. El Bluetooth del PC tiene que "
+    "llevar el doble de audio, así que puede cortarse.": (
+        "Like the previous one, and the same sound also plays on the headphones of both controllers (plug headphones "
+        "into both). It’s audio only: the microphone doesn’t work while you use this option. The PC’s Bluetooth has "
+        "to carry twice the audio, so it may cut out.",
+        "Como o anterior, e além disso o mesmo som sai pelos fones dos dois controles (conecte fones nos dois). É só "
+        "áudio: o microfone não funciona enquanto você usar esta opção. O Bluetooth do PC tem que levar o dobro de "
+        "áudio, então pode cortar.",
+        "Comme le précédent, et le même son sort aussi des écouteurs des deux manettes (branchez des écouteurs sur "
+        "les deux). C’est du son uniquement : le micro ne fonctionne pas avec cette option. Le Bluetooth du PC doit "
+        "transporter deux fois plus de son, il peut donc couper.",
+        "Wie das vorige, und zusätzlich kommt derselbe Ton aus den Kopfhörern beider Controller (an beiden Kopfhörer "
+        "anschließen). Nur Ton: Das Mikrofon funktioniert mit dieser Option nicht. Das Bluetooth des PCs muss "
+        "doppelt so viel Audio übertragen, daher kann es aussetzen.",
+        "Come il precedente, e in più lo stesso suono esce dalle cuffie di entrambi i controller (collega le cuffie "
+        "a entrambi). Solo audio: il microfono non funziona con questa opzione. Il Bluetooth del PC deve trasportare "
+        "il doppio dell’audio, quindi può interrompersi.",
+        "上と同じで、さらに同じ音が 2 台のヘッドホンから出ます（両方にヘッドホンをつないでください）。音声のみで、"
+        "このオプションを使っている間はマイクは使えません。PC の Bluetooth は 2 倍の音声を送るため、途切れる"
+        "ことがあります。",
+        "与上一项相同，并且两个手柄的耳机都会播放同样的声音（两个都要插耳机）。只有音频：使用此选项时麦克风不可用。"
+        "电脑的蓝牙要传输双倍音频，所以可能断音。",
+        "위와 같고, 같은 소리가 두 컨트롤러의 헤드폰에서 모두 나옵니다(둘 다 헤드폰 연결). 오디오만 됩니다: 이 "
+        "옵션을 쓰는 동안 마이크는 작동하지 않습니다. PC의 블루투스가 두 배의 오디오를 보내야 해서 끊길 수 있습니다.",
+        "Как предыдущий вариант, и вдобавок тот же звук идёт в наушники обоих геймпадов (подключите наушники к "
+        "обоим). Только звук: микрофон с этим вариантом не работает. Bluetooth ПК должен передавать вдвое больше "
+        "звука, поэтому он может прерываться.",
+        "เหมือนตัวเลือกก่อนหน้า และเสียงเดียวกันจะออกที่หูฟังของจอยทั้งสองตัว (เสียบหูฟังทั้งสองตัว) มีแค่เสียง: "
+        "ไมค์ใช้ไม่ได้ระหว่างที่ใช้ตัวเลือกนี้ บลูทูธของพีซีต้องส่งเสียงเป็นสองเท่า จึงอาจกระตุก",
+        "Som det förra, och samma ljud spelas dessutom i båda handkontrollernas hörlurar (anslut hörlurar till båda). "
+        "Bara ljud: mikrofonen fungerar inte med det här alternativet. Datorns Bluetooth måste föra dubbelt så mycket "
+        "ljud, så det kan hacka.",
+        "Jak poprzednio, a do tego ten sam dźwięk leci do słuchawek obu kontrolerów (podłącz słuchawki do obu). Tylko "
+        "dźwięk: mikrofon nie działa przy tej opcji. Bluetooth komputera musi przesyłać dwa razy więcej dźwięku, więc "
+        "może się przerywać.",
+        "Öncekiyle aynı, ayrıca aynı ses iki kumandanın kulaklığından da çıkar (ikisine de kulaklık takın). Yalnızca "
+        "ses: bu seçenek açıkken mikrofon çalışmaz. Bilgisayarın Bluetooth'u iki kat ses taşımak zorunda olduğundan "
+        "kesilebilir."),
+    "Con audio en los 2 es solo audio: el micrófono no funciona.": (
+        "With audio on both it’s audio only: the microphone doesn’t work.",
+        "Com áudio nos 2 é só áudio: o microfone não funciona.",
+        "Avec le son sur les 2, c’est du son uniquement : le micro ne fonctionne pas.",
+        "Mit Ton auf beiden gibt es nur Ton: Das Mikrofon funktioniert nicht.",
+        "Con l’audio su entrambi è solo audio: il microfono non funziona.",
+        "2 台に音声を送るときは音声のみで、マイクは使えません。",
+        "两个手柄都有音频时只有音频：麦克风不可用。",
+        "두 컨트롤러 모두 오디오일 때는 오디오만 됩니다: 마이크는 작동하지 않습니다.",
+        "Со звуком на обоих — только звук: микрофон не работает.",
+        "เมื่อมีเสียงทั้ง 2 ตัวจะมีแค่เสียง: ไมค์ใช้ไม่ได้",
+        "Med ljud i båda är det bara ljud: mikrofonen fungerar inte.",
+        "Przy dźwięku na obu jest tylko dźwięk: mikrofon nie działa.",
+        "İkisinde de ses varken yalnızca ses olur: mikrofon çalışmaz."),
+    "Con audio en los 2 controles no hay micrófono (pestaña Experimental).": (
+        "With audio on both controllers there’s no microphone (Experimental tab).",
+        "Com áudio nos 2 controles não há microfone (aba Experimental).",
+        "Avec le son sur les 2 manettes, il n’y a pas de micro (onglet Expérimental).",
+        "Mit Ton auf beiden Controllern gibt es kein Mikrofon (Reiter Experimentell).",
+        "Con l’audio su entrambi i controller non c’è microfono (scheda Sperimentale).",
+        "2 台のコントローラーに音声を送っている間はマイクがありません（「実験的」タブ）。",
+        "两个手柄都有音频时没有麦克风（“实验性”选项卡）。",
+        "두 컨트롤러 모두 오디오일 때는 마이크가 없습니다(‘실험 기능’ 탭).",
+        "Со звуком на обоих геймпадах микрофона нет (вкладка «Экспериментальное»).",
+        "เมื่อมีเสียงทั้ง 2 จอยจะไม่มีไมค์ (แท็บ ทดลอง)",
+        "Med ljud i båda handkontrollerna finns ingen mikrofon (fliken Experimentellt).",
+        "Przy dźwięku na obu kontrolerach nie ma mikrofonu (karta Eksperymentalne).",
+        "İki kumandada da ses varken mikrofon yoktur (Deneysel sekmesi)."),
     "Controles": ("Controllers", "Controles", "Manettes", "Controller", "Controller", "コントローラー", "手柄",
                   "컨트롤러", "Геймпады", "จอย", "Handkontroller", "Kontrolery", "Kumandalar"),
     "Audio y micrófono en:": (

@@ -1,6 +1,6 @@
 ﻿# Instalador de DS4 Wireless Audio (lo ejecuta Instalar.bat).
 # Copia el programa a %LOCALAPPDATA%\Programs, crea accesos directos, lo registra en "Aplicaciones
-# instaladas" de Windows e instala VB-Cable si falta. Anota en instalacion.json lo que cambió, para
+# instaladas" de Windows e instala VB-Cable si falta (y ViGEmBus si se acepta, para el control de Xbox). Anota en instalacion.json lo que cambió, para
 # que el desinstalador deje el PC como estaba.
 # -Prueba: instala en una carpeta temporal, sin tocar el escritorio, el registro ni VB-Cable.
 param([switch]$Prueba)
@@ -22,6 +22,7 @@ $marker = Join-Path $dst 'instalacion.json'
 
 function Paso($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }
 function Fin($code) { Write-Host ''; if (-not $Prueba) { Read-Host 'Pulsa Enter para cerrar' }; exit $code }
+function Tiene-ViGEm { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\ViGEmBus' }
 function Tiene-VBCable { [bool](Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -match 'VB-Audio Virtual Cable' }) }
 
 try { $Host.UI.RawUI.WindowTitle = 'Instalador de DS4 Wireless Audio' } catch { }
@@ -34,9 +35,14 @@ if (-not (Test-Path (Join-Path $src "$app.exe"))) {
 }
 
 # Lo que ya hizo una instalación anterior (al reinstalar no hay que olvidar que VB-Cable lo pusimos nosotros).
-$info = [ordered]@{ version = '1.0'; fecha = (Get-Date -Format 'yyyy-MM-dd HH:mm'); vbcable_instalado_por_nosotros = $false }
+$info = [ordered]@{ version = '1.0'; fecha = (Get-Date -Format 'yyyy-MM-dd HH:mm'); vbcable_instalado_por_nosotros = $false
+                    vigembus_instalado_por_nosotros = $false }
 if (Test-Path $marker) {
-    try { $old = Get-Content $marker -Raw | ConvertFrom-Json; $info.vbcable_instalado_por_nosotros = [bool]$old.vbcable_instalado_por_nosotros } catch { }
+    try {
+        $old = Get-Content $marker -Raw | ConvertFrom-Json
+        $info.vbcable_instalado_por_nosotros = [bool]$old.vbcable_instalado_por_nosotros
+        $info.vigembus_instalado_por_nosotros = [bool]$old.vigembus_instalado_por_nosotros
+    } catch { }
 }
 $vbSetupGuardado = $null
 if ($info.vbcable_instalado_por_nosotros -and (Test-Path (Join-Path $dst 'vbcable'))) {
@@ -46,7 +52,7 @@ if ($info.vbcable_instalado_por_nosotros -and (Test-Path (Join-Path $dst 'vbcabl
 }
 
 # 1. Programa
-Paso '1/4 Copiando el programa'
+Paso '1/5 Copiando el programa'
 if (-not $Prueba) { Get-Process $app -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 500
 if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
@@ -58,7 +64,7 @@ Get-ChildItem $dst -Recurse -File | Unblock-File      # quitar la marca de "desc
 Write-Host "Instalado en $dst"
 
 # 2. Accesos directos
-Paso '2/4 Creando accesos directos'
+Paso '2/5 Creando accesos directos'
 $shell = New-Object -ComObject WScript.Shell
 foreach ($dir in $linkDirs) {
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -73,7 +79,7 @@ foreach ($dir in $linkDirs) {
 }
 
 # 3. VB-Cable (cable de audio virtual: Windows manda el sonido ahí y el programa lo pasa al control)
-Paso '3/4 VB-Cable'
+Paso '3/5 VB-Cable'
 $reiniciar = $false
 if (Tiene-VBCable) {
     if ($info.vbcable_instalado_por_nosotros) { Write-Host 'VB-Cable instalado (por una instalación anterior de DS4 Wireless Audio).' }
@@ -117,8 +123,34 @@ if (Tiene-VBCable) {
     }
 }
 
-# 4. Registro en "Aplicaciones instaladas" (para poder desinstalar desde Configuración de Windows)
-Paso '4/4 Registrando en Aplicaciones instaladas'
+# 4. ViGEmBus (opcional): el controlador que crea el control de Xbox virtual (pestaña Xbox).
+#    Viene dentro del programa (librería vgamepad). Es el mismo que usa DS4Windows.
+Paso '4/5 Control de Xbox (opcional)'
+$vigemMsi = Join-Path $dst '_internal\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi'
+if (Tiene-ViGEm) {
+    if ($info.vigembus_instalado_por_nosotros) { Write-Host 'ViGEmBus instalado (por una instalación anterior de DS4 Wireless Audio).' }
+    else { Write-Host 'ViGEmBus ya estaba instalado: se deja como está (el desinstalador no lo quitará).' }
+} elseif ($Prueba) {
+    Write-Host 'Falta ViGEmBus (en modo prueba no se instala).'
+} elseif (-not (Test-Path $vigemMsi)) {
+    Write-Host 'No encuentro el instalador de ViGEmBus dentro del programa: la pestaña Xbox no funcionará.' -ForegroundColor Yellow
+} else {
+    Write-Host 'Para juegos fuera de Steam que solo reconocen el control de Xbox (Game Pass, Epic, emuladores),'
+    Write-Host 'DS4 Wireless Audio puede presentar tu DS4 como un control de Xbox. Para eso necesita ViGEmBus.'
+    $r = Read-Host '¿Instalar ViGEmBus? Si no juegas fuera de Steam no hace falta (S/N)'
+    if ($r -match '^[sS]') {
+        Write-Host 'Se abrirá el instalador de ViGEmBus (pide permiso de administrador).' -ForegroundColor Yellow
+        try { Start-Process msiexec.exe -ArgumentList "/i `"$vigemMsi`" /passive /norestart" -Verb RunAs -Wait } catch { Write-Host 'Se canceló la instalación de ViGEmBus.' -ForegroundColor Yellow }
+        Start-Sleep -Seconds 2
+        if (Tiene-ViGEm) { Write-Host 'ViGEmBus instalado.' -ForegroundColor Green; $info.vigembus_instalado_por_nosotros = $true }
+        else { Write-Host 'ViGEmBus no quedó instalado. Puedes volver a ejecutar Instalar.bat.' -ForegroundColor Yellow }
+    } else {
+        Write-Host 'Sin ViGEmBus. Si después lo quieres, vuelve a ejecutar Instalar.bat.'
+    }
+}
+
+# 5. Registro en "Aplicaciones instaladas" (para poder desinstalar desde Configuración de Windows)
+Paso '5/5 Registrando en Aplicaciones instaladas'
 $info | ConvertTo-Json | Set-Content $marker -Encoding UTF8
 $size = [int]((Get-ChildItem $dst -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
 New-Item -Force $regKey | Out-Null

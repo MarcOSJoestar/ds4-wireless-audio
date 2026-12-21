@@ -2,7 +2,7 @@
 #  - Cierra el programa y vuelve a la salida de sonido de Windows que había antes.
 #  - Borra el programa, sus accesos directos (escritorio, menú Inicio, inicio con Windows),
 #    la configuración y los registros, y la entrada de "Aplicaciones instaladas".
-#  - Quita VB-Cable SOLO si lo instaló el instalador de DS4 Wireless Audio (si ya estaba, se deja).
+#  - Quita VB-Cable y ViGEmBus SOLO si los instaló el instalador de DS4 Wireless Audio (si ya estaban, se dejan).
 # -Prueba: desinstala la instalación de prueba (carpeta temporal), sin tocar nada real.
 param([switch]$Prueba)
 $app = 'DS4WirelessAudio'
@@ -23,6 +23,7 @@ if ($Prueba) {
     $cfg = Join-Path $env:LOCALAPPDATA 'DS4Audio'
 }
 $exe = Join-Path $dst "$app.exe"
+function Tiene-ViGEm { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\ViGEmBus' }
 function Tiene-VBCable { [bool](Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -match 'VB-Audio Virtual Cable' }) }
 
 try { $Host.UI.RawUI.WindowTitle = 'Desinstalar DS4 Wireless Audio' } catch { }
@@ -72,6 +73,27 @@ if ($info -and $info.vbcable_instalado_por_nosotros) {
     Write-Host 'VB-Cable ya estaba antes de instalar DS4 Wireless Audio (o no se instaló): se deja como está.'
 }
 
+# 3b. ViGEmBus (control de Xbox): solo si lo instalamos nosotros. Si DS4Windows u otro programa lo usa, se deja.
+if ($info -and $info.vigembus_instalado_por_nosotros) {
+    # Por su código de producto (el que figura en Aplicaciones instaladas), sirva o no el .msi que trajimos.
+    $vigemApp = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+                              'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+        Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName -match 'ViGEm Bus' } |
+        Select-Object -First 1
+    if ($Prueba) {
+        Write-Host 'ViGEmBus lo instaló el instalador: aquí se quitaría (modo prueba: no).'
+    } elseif ($vigemApp -and (Tiene-ViGEm)) {
+        Write-Host 'ViGEmBus lo instaló DS4 Wireless Audio, así que también se quita (pide permiso de administrador).' -ForegroundColor Yellow
+        try { Start-Process msiexec.exe -ArgumentList "/x $($vigemApp.PSChildName) /passive /norestart" -Verb RunAs -Wait } catch { Write-Host 'Se canceló: ViGEmBus sigue instalado.' -ForegroundColor Yellow }
+        Start-Sleep -Seconds 2
+        if (-not (Tiene-ViGEm)) { Write-Host 'ViGEmBus quitado.' -ForegroundColor Green; $reiniciar = $true }
+    } elseif (Tiene-ViGEm) {
+        Write-Host 'No encuentro el instalador de ViGEmBus para quitarlo: hazlo desde Configuración > Aplicaciones.' -ForegroundColor Yellow
+    }
+} else {
+    Write-Host 'ViGEmBus no lo instaló DS4 Wireless Audio: se deja como está.'
+}
+
 # 4. El programa
 if (Test-Path $dst) {
     Remove-Item $dst -Recurse -Force -ErrorAction SilentlyContinue
@@ -84,5 +106,5 @@ if ($Prueba) { Remove-Item 'HKCU:\Software\DS4WA_prueba' -Recurse -Force -ErrorA
 
 Write-Host ''
 Write-Host 'Listo: DS4 Wireless Audio quedó desinstalado.' -ForegroundColor Green
-if ($reiniciar) { Write-Host 'Reinicia el PC para terminar de quitar VB-Cable.' -ForegroundColor Yellow }
+if ($reiniciar) { Write-Host 'Reinicia el PC para terminar de quitar los controladores.' -ForegroundColor Yellow }
 if (-not $Prueba) { Read-Host 'Pulsa Enter para cerrar' }

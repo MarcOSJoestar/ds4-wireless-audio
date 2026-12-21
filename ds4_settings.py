@@ -412,6 +412,57 @@ class ControllerTest:
             self.h_w = None
 
 
+class Tooltip:
+    """Explicación corta que aparece al dejar el mouse encima (o al llegar con Tab) de una opción."""
+
+    def __init__(self, widget, text, delay_ms=400):
+        self.widget, self.text, self.delay = widget, text, delay_ms
+        self.tip = self.job = None
+        widget.bind("<Enter>", self.schedule, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+        widget.bind("<ButtonPress>", self.hide, add="+")
+        widget.bind("<FocusIn>", self.show, add="+")
+        widget.bind("<FocusOut>", self.hide, add="+")
+
+    def schedule(self, _event=None):
+        self.cancel()
+        self.job = self.widget.after(self.delay, self.show)
+
+    def cancel(self):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+
+    def show(self, _event=None):
+        self.cancel()
+        if self.tip or not self.widget.winfo_viewable():
+            return
+        self.tip = tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.attributes("-topmost", True)
+        border = C["edge"] if C["bg"] else "#767676"
+        frame = tk.Frame(tw, bg=border, padx=1, pady=1)
+        frame.pack()
+        tk.Label(frame, text=self.text, justify="left", wraplength=360, padx=9, pady=6, font="TkDefaultFont",
+                 bg=C["field_bg"] if C["bg"] else "#ffffe8", fg=C["fg"]).pack()
+        tw.update_idletasks()
+        x = self.widget.winfo_rootx() + 12
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        sw, sh = tw.winfo_screenwidth(), tw.winfo_screenheight()
+        w, h = tw.winfo_reqwidth(), tw.winfo_reqheight()
+        if x + w > sw - 8:
+            x = max(8, sw - 8 - w)
+        if y + h > sh - 48:                 # sin espacio abajo: arriba de la opción
+            y = self.widget.winfo_rooty() - h - 4
+        tw.geometry(f"+{x}+{y}")
+
+    def hide(self, _event=None):
+        self.cancel()
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
+
+
 def socket_timeout():
     import socket
     return socket.timeout
@@ -469,6 +520,8 @@ class SettingsWindow:
         tabs.add(tab_mic, text="  " + t("Micrófono") + "  ")
         tabs.add(tab_ctl, text="  " + t("Control") + "  ")
         tabs.add(tab_mouse, text="  " + t("Mouse y teclas") + "  ")
+        tab_xbox = ttk.Frame(tabs, padding=(8, 6))
+        tabs.add(tab_xbox, text="  " + t("Xbox") + "  ")
         tabs.add(tab_gen, text="  " + t("General") + "  ")
         tab_a11y = ttk.Frame(tabs, padding=(8, 6))
         tabs.add(tab_a11y, text="  " + t("Accesibilidad") + "  ")
@@ -479,7 +532,7 @@ class SettingsWindow:
         tab_about = ttk.Frame(tabs, padding=(16, 12))
         tabs.add(tab_about, text="  " + t("Acerca de") + "  ")
         self.build_about(tab_about)
-        for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_gen):
+        for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_xbox, tab_gen):
             tab.columnconfigure(0, weight=1)
         self.tabs, self.tab_ctl = tabs, tab_ctl
 
@@ -640,7 +693,8 @@ class SettingsWindow:
         self.shortcuts = {k: list(v) for k, v in self.cfg["atajos"].items()}
         self.sc_labels = {}
         names = {"silenciar_mic": t("Silenciar micrófono"), "silenciar_audio": t("Silenciar audio"),
-                 "mouse_activo": t("Mouse y teclas"), "volumen_bajar": t("Bajar volumen"),
+                 "mouse_activo": t("Mouse y teclas"), "xbox_activo": t("Control de Xbox"),
+                 "volumen_bajar": t("Bajar volumen"),
                  "volumen_subir": t("Subir volumen")}
         for r, key in enumerate(names):
             ttk.Label(sc, text=names[key] + ":").grid(row=r, column=0, sticky="w", pady=1)
@@ -712,6 +766,7 @@ class SettingsWindow:
                   ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.m_preset.trace_add("write", lambda *_: self.on_preset())
         self.show_preset()
+        self.build_xbox(tab_xbox)
         self._my_mtime = conf.mtime()
         self._next_ext_check = 0.0
 
@@ -741,7 +796,8 @@ class SettingsWindow:
         self._pending = None
         for var in (self.mode, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
                     self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
-                    self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values()):
+                    self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
+                    self.x_on, self.x_rumble, self.x_panel):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -834,6 +890,87 @@ class SettingsWindow:
                 self.set_shortcut(key, combo_order(cap["best"]))
 
     # Accesibilidad
+    # Control de Xbox virtual (ds4_xbox.py: lo crea la bandeja)
+    def build_xbox(self, tab):
+        box = ttk.LabelFrame(tab, text=t("Control de Xbox para juegos fuera de Steam"), padding=(10, 6))
+        box.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        ttk.Label(box, text=t("Muchos juegos de Xbox Game Pass, Epic Games y emuladores solo reconocen el control "
+                              "de Xbox. Con esto, tu DS4 se presenta como uno, sin perder el audio ni el micrófono."),
+                  foreground=C["hint"], wraplength=600).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        self.x_on = tk.BooleanVar(value=bool(self.cfg["xbox_activo"]))
+        self.x_rumble = tk.BooleanVar(value=bool(self.cfg["xbox_vibracion"]))
+        self.x_panel = tk.BooleanVar(value=bool(self.cfg["xbox_panel"]))
+        options = (
+            (self.x_on, t("Emular un control de Xbox"),
+             t("Windows y los juegos verán un control de Xbox conectado, que hace lo mismo que tu DS4. "
+               "El audio y el micrófono del control siguen funcionando. Actívalo para los juegos que no "
+               "reconocen el DS4; en Steam no hace falta.")),
+            (self.x_rumble, t("Vibración de los juegos"),
+             t("Cuando el juego haga vibrar el control, tu DS4 vibrará. Desactívalo si la vibración te molesta.")),
+            (self.x_panel, t("Clic del panel táctil = botón View (Back)"),
+             t("Al hacer clic en el panel táctil, el juego recibe el botón View, que suele abrir el mapa o un menú. "
+               "Los atajos con el panel (por ejemplo panel + L1) siguen funcionando.")),
+        )
+        for r, (var, text, tip) in enumerate(options, start=1):
+            row = ttk.Frame(box)
+            row.grid(row=r, column=0, columnspan=2, sticky="w", pady=1)
+            cb = ttk.Checkbutton(row, text=text, variable=var)
+            cb.pack(side="left")
+            info = ttk.Label(row, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
+            info.pack(side="left", padx=(6, 0))
+            Tooltip(cb, tip)
+            Tooltip(info, tip)
+        self.x_status = ttk.Label(box, text="", wraplength=600)
+        self.x_status.grid(row=len(options) + 1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self._x_shown = None
+
+        bt = ttk.LabelFrame(tab, text=t("Botones"), padding=(10, 6))
+        bt.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        pairs = (("✕", "A"), ("○", "B"), ("□", "X"), ("△", "Y"), ("L1 / R1", "LB / RB"), ("L2 / R2", "LT / RT"),
+                 ("L3 / R3", "LS / RS"), ("Share", "View (Back)"), ("Options", "Menu (Start)"), ("PS", "Xbox"))
+        for i, (ds4, xbox) in enumerate(pairs):
+            r, c = i % 5, (i // 5) * 3
+            ttk.Label(bt, text=ds4).grid(row=r, column=c, sticky="e", padx=(0 if c == 0 else 28, 0), pady=1)
+            ttk.Label(bt, text="→", foreground=C["hint"]).grid(row=r, column=c + 1, padx=6)
+            ttk.Label(bt, text=xbox, font=("Segoe UI", 9, "bold")).grid(row=r, column=c + 2, sticky="w")
+        ttk.Label(bt, text=t("Cruceta y sticks: igual que en el DS4. El botón PS abre la Xbox Game Bar de Windows, "
+                             "como el botón Xbox."), foreground=C["hint"], wraplength=600).grid(
+            row=5, column=0, columnspan=6, sticky="w", pady=(6, 0))
+
+        notes = ttk.LabelFrame(tab, text=t("Bueno saber"), padding=(10, 6))
+        notes.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        for r, text in enumerate((
+                t("Mientras está activado mouse y teclas, el control de Xbox queda en pausa."),
+                t("Si un juego recibe cada botón dos veces, desactiva Steam Input para ese juego o cierra Steam."),
+                t("Puedes elegir un atajo para activarlo o desactivarlo en la pestaña Control."))):
+            ttk.Label(notes, text="•  " + text, wraplength=600).grid(row=r, column=0, sticky="w", pady=1)
+        self.show_xbox()
+
+    def show_xbox(self):
+        import ds4_xbox
+        on = bool(self.x_on.get())
+        st = ds4_xbox.read_status()
+        fresh = st and time.time() - st.get("t", 0) < 15
+        state = st.get("estado") if fresh else None
+        if not ds4_xbox.driver_installed():
+            text, color = t("❌ Falta ViGEmBus, el controlador de Windows que crea el control de Xbox virtual. "
+                            "Vuelve a instalar DS4 Wireless Audio para agregarlo."), C["error"]
+        elif not on:
+            text, color = t("Desactivado: los juegos solo ven el DS4."), C["muted"]
+        elif state == "activo":
+            text, color = t("✅ Control de Xbox conectado: los juegos ya lo pueden usar."), C["ok"]
+        elif state == "pausa":
+            text, color = t("⏸ En pausa mientras está activado mouse y teclas."), C["warn"]
+        elif state == "error":
+            text, color = t("❌ No se pudo crear el control de Xbox. Reinicia el PC y vuelve a intentarlo."), C["error"]
+        elif state == "sin_control" or not fresh:
+            text, color = t("Se conectará cuando el DS4 esté conectado por Bluetooth."), C["muted"]
+        else:
+            text, color = t("Conectando…"), C["muted"]
+        if (text, color) != self._x_shown:
+            self._x_shown = (text, color)
+            self.x_status.config(text=text, foreground=color)
+
     def build_accessibility(self, tab):
         import ds4_theme
         tab.columnconfigure(0, weight=1)
@@ -1060,6 +1197,9 @@ class SettingsWindow:
             "mouse_velocidad": int(self.m_speed.get()),
             "mouse_botones": {k: self.action_key(v.get()) for k, v in self.m_map.items()
                               if self.action_key(v.get()) != "(nada)"},
+            "xbox_activo": bool(self.x_on.get()),
+            "xbox_vibracion": bool(self.x_rumble.get()),
+            "xbox_panel": bool(self.x_panel.get()),
             "atajos": {k: list(v) for k, v in self.shortcuts.items()},
             "atajos_pausa": time.time() + 12 if self.capture else 0,
         }
@@ -1161,6 +1301,9 @@ class SettingsWindow:
         for k, var in self.m_map.items():
             var.set(self.actions.get(mapping.get(k, "(nada)"), t("(nada)")))
         self.m_preset.set(self.presets[preset_of(dict(d, mouse_botones=mapping))])
+        self.x_on.set(bool(d["xbox_activo"]))
+        self.x_rumble.set(bool(d["xbox_vibracion"]))
+        self.x_panel.set(bool(d["xbox_panel"]))
 
     def undo(self):
         self.load_values(self.original)
@@ -1244,6 +1387,7 @@ class SettingsWindow:
         if time.monotonic() >= self._next_batt:
             self._next_batt = time.monotonic() + 1.0
             self.show_battery(conf.battery())
+            self.show_xbox()
         if self._status_text is not None:
             if self._status_text != self.status.cget("text"):
                 self.status.config(text=self._status_text)
@@ -1254,7 +1398,8 @@ class SettingsWindow:
             if mt != self._my_mtime and not self._pending:
                 self._my_mtime = mt
                 ext_cfg = conf.load()            # cambios desde la bandeja o con PS + Options
-                for key, var in (("mouse_activo", self.m_on), ("silenciar_audio", self.mute_audio),
+                for key, var in (("mouse_activo", self.m_on), ("xbox_activo", self.x_on),
+                                 ("silenciar_audio", self.mute_audio),
                                  ("silenciar_mic", self.mute_mic)):
                     if bool(ext_cfg[key]) != bool(var.get()):
                         self.cfg[key] = ext_cfg[key]

@@ -222,8 +222,11 @@ class Mapper:
 
     def _run(self):
         from probe_ds4 import find_ds4_path
+        from ds4_xbox import write_status
         while not self.stop.is_set():
             paths = find_ds4_path()
+            if not paths:
+                write_status("sin_control")
             if paths:
                 try:
                     self._session(paths[0])
@@ -250,6 +253,9 @@ class Mapper:
         acc = [0.0, 0.0, 0.0]            # restos de movimiento y rueda
         last_touch = None
         batt, next_batt, batt_written = None, 0.0, 0.0
+        from ds4_xbox import RumbleOut, XboxPad, write_status
+        xbox, rumble_out = XboxPad(self.log), RumbleOut(h)     # control de Xbox virtual (ds4_xbox.py)
+        xbox_retry, xbox_state, xbox_written = 0.0, None, 0.0
         t_prev = time.perf_counter()
         try:
             while not self.stop.is_set():
@@ -304,6 +310,26 @@ class Mapper:
                             if self.on_toggle:
                                 self.on_toggle(key, cfg[key])
                 prev = pressed
+                # Control de Xbox virtual: se crea al activarlo; en pausa (todo suelto) con mouse y teclas.
+                if cfg.get("xbox_activo"):
+                    if not xbox.active and now >= xbox_retry:
+                        xbox_retry = now + 5
+                        xbox.open()
+                elif xbox.active:
+                    xbox.close()
+                if xbox.active:
+                    if cfg["mouse_activo"]:
+                        xbox.neutral()
+                    else:
+                        xbox.update(st, in_combo, bool(cfg.get("xbox_panel")), now)
+                r = xbox.pending_rumble(bool(cfg.get("xbox_vibracion")) and not cfg["mouse_activo"], now)
+                if r:
+                    rumble_out.send(*r, now)
+                state = ("pausa" if cfg["mouse_activo"] else "activo") if xbox.active else \
+                    ("error" if cfg.get("xbox_activo") and xbox.error else "apagado")
+                if state != xbox_state or now - xbox_written >= 5:
+                    write_status(state, xbox.error if state == "error" else None)
+                    xbox_state, xbox_written = state, now
                 if not cfg["mouse_activo"]:
                     for btn, action in held.items():
                         do_action(action, False)
@@ -368,4 +394,13 @@ class Mapper:
         finally:
             for action in held.values():
                 do_action(action, False)
+            xbox.close()
+            try:
+                r = xbox.pending_rumble(False, time.perf_counter())
+                if r:
+                    rumble_out.send(*r, time.perf_counter())
+            except OSError:
+                pass
+            rumble_out.close()
+            write_status("sin_control")
             k32.CloseHandle(h)

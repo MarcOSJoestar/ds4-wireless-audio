@@ -19,6 +19,8 @@ Instalación
 3. Si no tienes VB-Cable, el instalador lo descarga de vb-audio.com y abre su instalador:
    acepta el permiso de administrador, pulsa "Install Driver" y cierra esa ventana.
    Después REINICIA el PC.
+4. El instalador pregunta si quieres instalar ViGEmBus (opcional). Solo hace falta para
+   la pestaña Xbox: juegos fuera de Steam que solo reconocen el control de Xbox.
 
 Uso
 ---
@@ -36,6 +38,8 @@ Configuración (doble clic en el ícono)
 --------------------------------------
 - Pestaña Audio: salida, calidad, volumen y color de la luz.
 - Pestaña Micrófono: barra de nivel, grabar hasta 1 minuto y escuchar la grabación.
+- Pestaña Xbox: tu DS4 aparece como un control de Xbox para juegos de Game Pass, Epic
+  y emuladores, sin perder el audio ni el micrófono (necesita ViGEmBus).
 - Pestaña General: ganancia, brillo, iniciar con Windows y apagado automático del control.
 
 Si el sonido se corta
@@ -66,5 +70,6 @@ El desinstalador:
   la configuración y los registros.
 - Quita VB-Cable SOLO si lo instaló este instalador: se abre su ventana, pulsa
   "Remove Driver" y después reinicia el PC. Si ya tenías VB-Cable antes, lo deja.
+- Quita ViGEmBus SOLO si lo instaló este instalador (si lo usa DS4Windows, lo deja).
 
 Proyecto en desarrollo y probado en un solo PC. Si algo falla, avisa y manda el registro.

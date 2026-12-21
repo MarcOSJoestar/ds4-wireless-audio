@@ -152,8 +152,7 @@ class Supervisor:
         cfg = ds4_config.load()
         cfg[key] = not cfg[key]
         ds4_config.save(cfg)
-        what = "Audio" if key == "silenciar_audio" else "Micrófono"
-        log(f"{what} {'silenciado' if cfg[key] else 'activado'} desde el menú")
+        log(f"{key} = {cfg[key]} desde el menú")
         if self.icon:
             self.icon.update_menu()
 
@@ -377,6 +376,8 @@ def main():
                          checked=lambda item: bool(ds4_config.load()["silenciar_audio"])),
         pystray.MenuItem(lambda item: t("Silenciar micrófono"), lambda icon, item: sup.toggle("silenciar_mic"),
                          checked=lambda item: bool(ds4_config.load()["silenciar_mic"])),
+        pystray.MenuItem(lambda item: t("Control de Xbox"), lambda icon, item: sup.toggle("xbox_activo"),
+                         checked=lambda item: bool(ds4_config.load()["xbox_activo"])),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(lambda item: t("Reiniciar audio"), sup.restart),
         pystray.MenuItem(lambda item: t("Apagar el control"), sup.power_off),
@@ -393,6 +394,8 @@ def main():
         if key == "mouse_activo":
             sup.notify(t("Mouse y teclas activado") if active
                        else t("Mouse y teclas desactivado"))
+        elif key == "xbox_activo":
+            sup.notify(t("Control de Xbox activado") if active else t("Control de Xbox desactivado"))
         if sup.icon:
             sup.icon.update_menu()        # marcas de Silenciar en el menú (el overlay ya lo muestra en pantalla)
 

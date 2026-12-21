@@ -57,6 +57,10 @@ DEFAULTS = {
     "mouse_panel": True,         # el panel táctil mueve el puntero como un touchpad
     "mouse_velocidad": 50,       # %
     "mouse_botones": None,       # botón -> acción; None = DEFAULT_MAP de ds4_input
+    # El control como un control de Xbox virtual (ds4_xbox.py), para juegos fuera de Steam.
+    "xbox_activo": False,
+    "xbox_vibracion": True,      # la vibración que pide el juego llega al DS4
+    "xbox_panel": False,         # el clic del panel táctil hace de botón Back/View
     # Atajos del control: opción que se alterna -> botones que hay que apretar juntos ([] = sin atajo).
     # Sin PS por defecto: Steam usa PS + botón para sus propios atajos.
     "atajos": None,
@@ -66,7 +70,7 @@ DEFAULTS = {
     "volumen_tope": 0,           # time.time() en que el control quiso pasar el nivel recomendado sin confirmar           # hasta cuándo (time.time()) no se disparan: la ventana está grabando uno
 }
 DEFAULT_SHORTCUTS = {"silenciar_mic": ["panel", "L1"], "silenciar_audio": ["panel", "R1"],
-                     "mouse_activo": ["panel", "options"],
+                     "mouse_activo": ["panel", "options"], "xbox_activo": [],
                      "volumen_bajar": ["panel", "L2b"], "volumen_subir": ["panel", "R2b"]}
 VOLUME_SHORTCUTS = {"volumen_bajar": -1, "volumen_subir": 1}    # no se alternan: suben o bajan un paso
 VOLUME_STEP = 4                  # de 0-79 (~5 %)

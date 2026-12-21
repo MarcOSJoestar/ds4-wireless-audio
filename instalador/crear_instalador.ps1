@@ -23,7 +23,7 @@ if (-not $fecha) { $fecha = Get-Date -Format 'yyyy-MM-dd' }
 Write-Host "Fecha de la versión: $fecha"
 
 python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico `
-    --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas `
+    --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas --collect-all vgamepad `
     --add-binary "$ffmpeg;." `
     --distpath (Join-Path $build 'dist') --workpath (Join-Path $build 'work') --specpath $build `
     ds4_app.py

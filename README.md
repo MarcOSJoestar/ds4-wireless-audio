@@ -70,7 +70,7 @@ La configuración se guarda en `%LOCALAPPDATA%\DS4Audio\config.json`.
 1. **Python 3.12** (o superior) para Windows.
 2. Paquetes de Python:
    ```
-   python -m pip install soundcard numpy pystray pillow
+   python -m pip install soundcard numpy pystray pillow vgamepad
    ```
 3. **ffmpeg** (trae el codificador SBC):
    ```

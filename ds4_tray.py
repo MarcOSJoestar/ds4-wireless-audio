@@ -422,8 +422,14 @@ def single_instance():
     return ctypes.get_last_error() != 183
 
 
+STARTUP_ARG = "--inicio"     # lo pasa el acceso directo de «Iniciar con Windows»: sin abrir la ventana
+
+
 def main():
     if not single_instance():
+        # Ya está abierta (p. ej. otro doble clic en el acceso directo): mostrar su ventana de configuración.
+        if STARTUP_ARG not in sys.argv:
+            subprocess.Popen(app_command("settings"), cwd=HERE)
         return
     switched = switch_to_cable()
     if switched is False:
@@ -455,6 +461,8 @@ def main():
     )
     sup.icon = pystray.Icon("DS4WirelessAudio", ICON_WAIT, "DS4 Wireless Audio: " + t("Esperando el DS4..."), menu)
     threading.Thread(target=sup.run, daemon=True).start()
+    if STARTUP_ARG not in sys.argv:          # abierta a mano: mostrar también la ventana
+        sup.open_settings()
 
     # El control como mouse/teclado (si está activado en la configuración o con PS + Options).
     from ds4_input import Mapper

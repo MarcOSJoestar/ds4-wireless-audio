@@ -35,9 +35,10 @@ def pythonw_exe():
 def set_startup(enabled):
     if enabled:
         if getattr(sys, "frozen", False):        # versión instalable: el .exe abre la bandeja
-            target, arguments = sys.executable, ""
+            target, arguments = sys.executable, "--inicio"
         else:
-            target, arguments = pythonw_exe(), f"\"{os.path.join(HERE, 'ds4_tray.py')}\""
+            target, arguments = pythonw_exe(), f"\"{os.path.join(HERE, 'ds4_tray.py')}\" --inicio"
+        # --inicio: al prender el PC queda solo el ícono, sin abrir la ventana
         work = os.path.dirname(target) if getattr(sys, "frozen", False) else HERE
         ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{STARTUP_LNK}');"
               f"$s.TargetPath='{target}';$s.Arguments='{arguments}';$s.WorkingDirectory='{work}';"
@@ -884,6 +885,8 @@ class SettingsWindow:
         ttk.Button(btns, text=t("Cerrar"), command=self.close).pack(side="left", padx=4)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind_all("<MouseWheel>", self.wheel, add="+")
+        root.bind("<Unmap>", self.minimized, add="+")
+        self._shown_at, self._next_show_check = time.time(), 0.0
         self.size_pages()
         self.refresh_mutes()
         self.tick()
@@ -2044,8 +2047,28 @@ class SettingsWindow:
                 self.root.after(0, self.show_two_controllers)
         threading.Thread(target=look, daemon=True).start()
 
+    def minimized(self, event):
+        """Minimizar = esconder la ventana: queda solo el ícono junto al reloj (doble clic la vuelve a mostrar)."""
+        if event.widget is self.root and self.root.state() == "iconic":
+            self.root.withdraw()
+
+    def check_show_request(self):
+        """Otra parte del programa pidió mostrar la ventana (doble clic en el ícono, otro acceso directo)."""
+        try:
+            stamp = os.path.getmtime(SHOW_PATH)
+        except OSError:
+            return
+        if stamp > self._shown_at:
+            self._shown_at = stamp
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
+
     def tick(self):
         """Refresca la barra (cada 40 ms): sube rápido, baja suave, con marca de pico de 1.5 s."""
+        if time.monotonic() >= self._next_show_check:
+            self._next_show_check = time.monotonic() + 0.3
+            self.check_show_request()
         m = self.mictest
         if time.monotonic() >= self._next_status:        # estado del control arriba, siempre al día
             self.status_now()
@@ -2308,6 +2331,7 @@ class SettingsWindow:
 WINDOW_MUTEX = "Local\\DS4WirelessAudio_Configuracion"
 HWND_PATH = os.path.join(conf.CONFIG_DIR, "ventana_configuracion.txt")
 REOPEN_ARG = "--reabrir"
+SHOW_PATH = os.path.join(conf.CONFIG_DIR, "mostrar_ventana.txt")    # pedido de mostrar la ventana escondida
 
 
 def single_instance(wait_s=0.0):
@@ -2330,7 +2354,12 @@ def single_instance(wait_s=0.0):
 
 
 def bring_to_front():
-    """Mostrar la ventana que ya está abierta."""
+    """Mostrar la ventana que ya está abierta (aunque esté escondida junto al reloj)."""
+    try:
+        with open(SHOW_PATH, "w", encoding="utf-8") as f:     # la ventana lo ve y se muestra (0,3 s)
+            f.write(str(time.time()))
+    except OSError:
+        pass
     try:
         with open(HWND_PATH, encoding="utf-8") as f:
             hwnd = int(f.read().strip())

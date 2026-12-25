@@ -28,6 +28,7 @@ python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --i
     --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas --collect-all vgamepad `
     --add-binary "$ffmpeg;." `
     --add-data "$(Join-Path $root 'ds4.png');." --add-data "$(Join-Path $root 'xbox.png');." `
+    --add-data "$(Join-Path $root 'donar_qr.png');." `
     --distpath (Join-Path $build 'dist') --workpath (Join-Path $build 'work') --specpath $build `
     ds4_app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló" }

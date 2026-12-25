@@ -9,7 +9,8 @@ import subprocess
 
 VERSION = "2.0.0"
 AUTHOR = "MarcOSJoestar"
-DONATE_URL = ""          # link de propinas (p. ej. https://paypal.me/usuario); vacío = no se muestra el botón
+DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=AGNQJDGMN2FMQ"   # vacío = no se muestra
+DONATE_QR = "donar_qr.png"     # el mismo link en código QR, para pagar desde el celular
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 

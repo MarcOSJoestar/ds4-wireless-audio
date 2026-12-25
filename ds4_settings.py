@@ -1432,11 +1432,27 @@ class SettingsWindow:
             row=3, column=0, sticky="w", pady=(10, 4))
         tip = ttk.Frame(tab)
         tip.grid(row=4, column=0, sticky="w", pady=(4, 14))
-        if v.DONATE_URL:                     # propinas: abre el link en el navegador
+        if v.DONATE_URL:                     # donaciones: botón que abre PayPal, y el QR para el celular
             import webbrowser
-            ttk.Label(tip, text=t("¿Te sirvió? Puedes invitarme un café:")).pack(side="left")
-            ttk.Button(tip, text="☕ " + t("Invítame un café"),
-                       command=lambda: webbrowser.open(v.DONATE_URL)).pack(side="left", padx=(8, 0))
+            import ds4_images
+            left = ttk.Frame(tip)
+            left.pack(side="left", anchor="n")
+            ttk.Label(left, text=t("¿Te sirvió? Puedes apoyar el proyecto con una donación:"), wraplength=330).pack(
+                anchor="w")
+            ttk.Button(left, text="💙 " + t("Donar con PayPal"),
+                       command=lambda: webbrowser.open(v.DONATE_URL)).pack(anchor="w", pady=(6, 0))
+            try:
+                qr = tk.PhotoImage(file=os.path.join(ds4_images.HERE, v.DONATE_QR))
+            except (tk.TclError, OSError):
+                qr = None
+            if qr:
+                right = ttk.Frame(tip)
+                right.pack(side="left", anchor="n", padx=(24, 0))
+                ttk.Label(right, text=t("O escanea el código con tu celular:"), foreground=C["muted"]).pack(anchor="w")
+                pic = tk.Label(right, image=qr, borderwidth=0, cursor="hand2")
+                pic.pack(anchor="w", pady=(4, 0))
+                pic.bind("<Button-1>", lambda e: webbrowser.open(v.DONATE_URL))
+                pic.image = qr
         ttk.Label(tab, text=t("Componentes de terceros:")).grid(row=5, column=0, sticky="w")
         ttk.Label(tab, text="•  VB-Audio Virtual Cable (VB-Audio Software)\n•  FFmpeg (LGPL / GPL)\n"
                             "•  Python, NumPy, soundcard, pystray, Pillow",

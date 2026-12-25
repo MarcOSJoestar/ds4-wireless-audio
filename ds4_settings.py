@@ -40,10 +40,14 @@ def set_startup(enabled):
             target, arguments = pythonw_exe(), f"\"{os.path.join(HERE, 'ds4_tray.py')}\" --inicio"
         # --inicio: al prender el PC queda solo el ícono, sin abrir la ventana
         work = os.path.dirname(target) if getattr(sys, "frozen", False) else HERE
-        ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{STARTUP_LNK}');"
-              f"$s.TargetPath='{target}';$s.Arguments='{arguments}';$s.WorkingDirectory='{work}';"
-              f"$s.Description='Audio del DS4 por Bluetooth';$s.Save()")
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=CREATE_NO_WINDOW, check=False)
+        # Las rutas van en variables de entorno, no dentro del comando: un apóstrofo u otro carácter raro en
+        # una carpeta (p. ej. un usuario «O'Brien») no puede romper ni cambiar el comando.
+        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:DS4_LNK);"
+              "$s.TargetPath=$env:DS4_TARGET;$s.Arguments=$env:DS4_ARGS;$s.WorkingDirectory=$env:DS4_WORK;"
+              "$s.Description='Audio del DS4 por Bluetooth';$s.Save()")
+        env = dict(os.environ, DS4_LNK=STARTUP_LNK, DS4_TARGET=target, DS4_ARGS=arguments, DS4_WORK=work)
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, creationflags=CREATE_NO_WINDOW,
+                       check=False)
     elif os.path.exists(STARTUP_LNK):
         os.remove(STARTUP_LNK)
 

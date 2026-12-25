@@ -22,7 +22,7 @@ Código libre bajo la [licencia MIT](LICENSE): se puede usar, cambiar y comparti
 
 ## Descargar
 
-El instalador está en [Releases](../../releases): descarga `DS4WirelessAudio_Instalador.zip`, descomprímelo y ejecuta `Instalar.bat`. Las instrucciones están en `LEEME.txt`, dentro del zip. Para usarlo desde el código, ver la sección 2.
+El instalador está en [Releases](../../releases): descarga `DS4WirelessAudio_Setup.exe` y ábrelo: un asistente te deja elegir la carpeta, aceptar los términos y las opciones. Las instrucciones están en `LEEME.txt`, que queda en la carpeta del programa. Para usarlo desde el código, ver la sección 2.
 
 ---
 

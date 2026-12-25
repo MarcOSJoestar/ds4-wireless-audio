@@ -1,0 +1,24 @@
+﻿Antes de instalar
+=================
+
+Requisitos
+----------
+- Windows 10 u 11 de 64 bits, con Bluetooth.
+- Un DualShock 4 ORIGINAL de Sony (v1 o v2), conectado por Bluetooth.
+  Con controles alternativos u OEM (copias) el audio y el micrófono pueden no funcionar.
+- Pensado para un solo control por ahora.
+- Internet durante la instalación, si falta VB-Cable (se descarga de vb-audio.com).
+- Para el micrófono: audífonos con micrófono de 3,5 mm de 4 polos (como los de PS4 o
+  de celular), enchufados al control.
+
+Qué se instala
+--------------
+- DS4 Wireless Audio, en la carpeta que elijas (por defecto, solo para tu usuario y sin
+  pedir permiso de administrador).
+- VB-Cable, si no lo tienes: el cable de audio virtual por el que Windows le pasa el
+  sonido al programa. Necesita reiniciar el PC.
+- ViGEmBus, solo si lo eliges: para que tu DS4 aparezca como un control de Xbox.
+
+VB-Cable y ViGEmBus solo se instalan si su firma digital es la de su autor.
+
+Tu configuración se guarda aparte: al actualizar a una versión nueva no se pierde.

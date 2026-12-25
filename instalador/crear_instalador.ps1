@@ -1,14 +1,19 @@
-﻿# Arma la carpeta del instalador y el .zip para compartir.
+﻿# Arma el instalador DS4WirelessAudio_Setup.exe (asistente de Inno Setup).
 # Uso (desde la carpeta del proyecto):  powershell -ExecutionPolicy Bypass -File instalador\crear_instalador.ps1
 #   -Salida "instalador v2"  para armarlo en otra carpeta del proyecto (por defecto, instalador_salida).
-param([string]$Salida = 'instalador_salida')
-# Requiere: Python con los paquetes del proyecto + pyinstaller, y ffmpeg (winget install Gyan.FFmpeg).
+#   -Prueba                  arma además DS4WirelessAudio_Setup_PRUEBA.exe (instala en %TEMP%, sin tocar nada real).
+param([string]$Salida = 'instalador_salida', [switch]$Prueba)
+# Requiere: Python con los paquetes del proyecto + pyinstaller, ffmpeg (winget install Gyan.FFmpeg)
+# e Inno Setup 6 (winget install JRSoftware.InnoSetup).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root $Salida
 $build = Join-Path $out 'build'
-$pkg = Join-Path $out 'DS4WirelessAudio_Instalador'
 Set-Location $root
+
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+          "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw "No encuentro Inno Setup 6 (winget install JRSoftware.InnoSetup)" }
 
 $ffmpeg = python -c "import ds4_audio; print(ds4_audio.find_ffmpeg())"
 if (-not (Test-Path $ffmpeg)) { throw "No encuentro ffmpeg" }
@@ -53,14 +58,18 @@ python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --i
     ds4_app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló" }
 
-if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
-New-Item -ItemType Directory -Force $pkg | Out-Null
-Copy-Item (Join-Path $build 'dist\DS4WirelessAudio') $pkg -Recurse
-foreach ($f in 'Instalar.bat', 'Desinstalar.bat', 'instalar.ps1', 'desinstalar.ps1', 'LEEME.txt') {
-    Copy-Item (Join-Path $PSScriptRoot $f) $pkg
+# Asistente de instalación (Inno Setup): un solo .exe con todo adentro.
+$dist = Join-Path $build 'dist\DS4WirelessAudio'
+$iss = Join-Path $PSScriptRoot 'DS4WirelessAudio.iss'
+# Imágenes del asistente con el ícono (pixel art agrandado sin suavizar): grande a la izquierda, chica arriba.
+$imgG = Join-Path $build 'asistente_grande.bmp'; $imgC = Join-Path $build 'asistente_chica.bmp'
+python -c "import sys; from PIL import Image; ic = Image.open(sys.argv[1]).convert('RGBA'); g = Image.new('RGB', (164, 314), (0, 0, 0)); big = ic.resize((128, 128), Image.NEAREST); g.paste(big, (18, 93), big); g.save(sys.argv[2]); c = Image.new('RGB', (64, 64), (255, 255, 255)); s = ic.resize((64, 64), Image.NEAREST); c.paste(s, (0, 0), s); c.save(sys.argv[3])" (Join-Path $root 'iconoDS4wireless.png') $imgG $imgC
+$isccArgs = @("/DAppVer=$ver", "/DDist=$dist", "/DIcono=$ico", "/DImagenGrande=$imgG", "/DImagenChica=$imgC", "/O$out", '/Q')
+& $iscc @isccArgs $iss
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }
+if ($Prueba) {
+    & $iscc @isccArgs '/DPrueba' $iss
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup (prueba) falló" }
 }
-Copy-Item (Join-Path $root 'LICENSE') (Join-Path $pkg 'LICENCIA.txt')
-$zip = "$pkg.zip"
-if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path "$pkg\*" -DestinationPath $zip -CompressionLevel Optimal
-Write-Host ("Listo: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
+$setup = Join-Path $out 'DS4WirelessAudio_Setup.exe'
+Write-Host ("Listo: {0} ({1:N0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))

@@ -5,6 +5,10 @@ cambiarlo (es lo mismo que hace Sonido > Propiedades > nombre), así que no hace
 El cable se reconoce por su driver (VBAudioVACWDM), que no cambia aunque se renombre. Los nombres
 originales se guardan para devolverlos al desactivar la opción o al desinstalar.
 
+Con el micrófono del control en Windows (ds4_routing), el cable lleva la voz: su entrada de grabación
+(«CABLE Output») se muestra como «Micrófono DS4 Wireless», y su salida con un nombre que avisa que no hay que
+elegirla (lo que suene ahí se oiría en el micrófono).
+
 VB-Cable instala además «CABLE In 16ch», que la app no usa: se oculta (como «Deshabilitar» en el panel de
 Sonido) para que no confunda, y se vuelve a mostrar en los mismos casos.
 """
@@ -15,12 +19,14 @@ import winreg
 import ds4_config
 
 ROOT = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+CAPTURE_ROOT = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture"
 P_NAME = "{a45c254e-df1c-4efd-8020-67d146a850e0},2"      # PKEY_Device_DeviceDesc   («CABLE Input»)
 P_IFACE = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6"     # PKEY_DeviceInterface_FriendlyName («VB-Audio Virtual Cable»)
 P_SERVICE = "{a8b865dd-2e3d-4094-ad97-e593a70c75d6},8"   # servicio del driver
 VB_SERVICE = "VBAudioVACWDM"
 IFACE_NAME = "DualShock 4"
 BACKUP = os.path.join(ds4_config.CONFIG_DIR, "nombre_original.json")
+BACKUP_MIC = os.path.join(ds4_config.CONFIG_DIR, "nombre_original_microfono.json")
 HIDDEN = os.path.join(ds4_config.CONFIG_DIR, "salidas_ocultas.json")   # las que ocultó la app (para mostrarlas)
 HIDDEN_BIT = 0x10000000                                                 # DeviceState de una salida oculta
 _READ = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
@@ -34,11 +40,11 @@ def _value(key, name):
         return None
 
 
-def cable_endpoints():
-    """[(guid, nombre, interfaz)] de las salidas del cable virtual (también las renombradas)."""
+def cable_endpoints(capture=False):
+    """[(guid, nombre, interfaz)] de las salidas (o, con capture, las entradas) del cable virtual."""
     found = []
     try:
-        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ROOT, 0, _READ)
+        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, CAPTURE_ROOT if capture else ROOT, 0, _READ)
     except OSError:
         return found
     with root:
@@ -58,49 +64,54 @@ def cable_endpoints():
     return found
 
 
-def main_cable():
-    """(guid, nombre, interfaz) de la salida principal del cable (no la de 16 canales), o None."""
-    for ep in cable_endpoints():
+def main_cable(capture=False):
+    """(guid, nombre, interfaz) de la salida principal del cable (no la de 16 canales), o None.
+    Con capture: su entrada de grabación («CABLE Output»)."""
+    for ep in cable_endpoints(capture):
         if "16" not in ep[1]:
             return ep
     return None
 
 
-def _write(guid, name, iface):
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ROOT + "\\" + guid + r"\Properties", 0, _WRITE) as p:
+def _write(guid, name, iface, capture=False):
+    root = CAPTURE_ROOT if capture else ROOT
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root + "\\" + guid + r"\Properties", 0, _WRITE) as p:
         winreg.SetValueEx(p, P_NAME, 0, winreg.REG_SZ, name)
         winreg.SetValueEx(p, P_IFACE, 0, winreg.REG_SZ, iface)
 
 
-def rename(name):
-    """Mostrar el cable como «name (DualShock 4)». Devuelve True si quedó así."""
-    ep = main_cable()
+def rename(name, capture=False):
+    """Mostrar el cable como «name (DualShock 4)». Devuelve True si quedó así.
+    Con capture: su entrada de grabación (el micrófono)."""
+    ep = main_cable(capture)
     if not ep:
         return False
     guid, cur_name, cur_iface = ep
     if (cur_name, cur_iface) == (name, IFACE_NAME):
         return True
-    if not os.path.exists(BACKUP):          # guardar el nombre original solo la primera vez
+    backup = BACKUP_MIC if capture else BACKUP
+    if not os.path.exists(backup):          # guardar el nombre original solo la primera vez
         os.makedirs(ds4_config.CONFIG_DIR, exist_ok=True)
-        with open(BACKUP, "w", encoding="utf-8") as f:
+        with open(backup, "w", encoding="utf-8") as f:
             json.dump({"guid": guid, "nombre": cur_name, "interfaz": cur_iface}, f, ensure_ascii=False)
     try:
-        _write(guid, name, IFACE_NAME)
+        _write(guid, name, IFACE_NAME, capture)
         return True
     except OSError:
         return False
 
 
-def restore():
-    """Devolver el nombre original («CABLE Input (VB-Audio Virtual Cable)»). True si no queda nada por hacer."""
-    if not os.path.exists(BACKUP):
+def restore(capture=False):
+    """Devolver el nombre original («CABLE Input» o, con capture, «CABLE Output»). True si no queda nada."""
+    backup = BACKUP_MIC if capture else BACKUP
+    if not os.path.exists(backup):
         return True
     try:
-        with open(BACKUP, encoding="utf-8") as f:
+        with open(backup, encoding="utf-8") as f:
             orig = json.load(f)
-        if any(ep[0] == orig["guid"] for ep in cable_endpoints()):
-            _write(orig["guid"], orig["nombre"], orig["interfaz"])
-        os.remove(BACKUP)
+        if any(ep[0] == orig["guid"] for ep in cable_endpoints(capture)):
+            _write(orig["guid"], orig["nombre"], orig["interfaz"], capture)
+        os.remove(backup)
         return True
     except (OSError, ValueError, KeyError):
         return False
@@ -151,18 +162,24 @@ def show_extra():
     return ok
 
 
-def apply(cfg):
-    """Según la configuración: renombrar y ocultar la de 16 canales, o dejar todo como estaba."""
+def apply(cfg, mic_mode=False):
+    """Según la configuración: renombrar y ocultar la de 16 canales, o dejar todo como estaba.
+    mic_mode: el cable lleva la voz del control (micrófono en Windows) y no el sonido del PC."""
+    if not mic_mode:
+        restore(capture=True)
     if cfg.get("renombrar_salida", True):
         from ds4_i18n import t
         hide_extra()
+        if mic_mode:
+            rename(t(ds4_config.MIC_NAME), capture=True)
+            return rename(t("No usar: lleva el micrófono del control"))
         return rename(t(cfg.get("nombre_salida") or ds4_config.DEFAULTS["nombre_salida"]))
-    return show_extra() and restore()
+    return show_extra() and restore() and restore(capture=True)
 
 
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["restaurar"]:
-        print("restaurado" if show_extra() and restore() else "no se pudo restaurar")
-    for ep in cable_endpoints():
+        print("restaurado" if show_extra() and restore() and restore(capture=True) else "no se pudo restaurar")
+    for ep in cable_endpoints() + cable_endpoints(capture=True):
         print(ep)

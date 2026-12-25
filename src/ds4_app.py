@@ -45,9 +45,12 @@ def main():
         import ds4_tray
         ds4_tray.restore_controller()
         ds4_tray.restore_output()
+        ds4_tray.restore_mic_route()
         import ds4_devname
         print("Salida de 16 canales:", "visible otra vez" if ds4_devname.show_extra() else "no se pudo mostrar")
         print("Nombre original de la salida:", "restaurado" if ds4_devname.restore() else "no se pudo restaurar")
+        print("Nombre original del micrófono:",
+              "restaurado" if ds4_devname.restore(capture=True) else "no se pudo restaurar")
     else:
         _log_to_file("ds4_tray_salida.log")
         import ds4_tray

@@ -39,6 +39,8 @@ def preset_for(key, level, controllers):
 MODES = {"auto": "Automático (según los audífonos)", "parlante": "Siempre el parlante",
          "audifonos": "Siempre los audífonos"}
 
+MIC_NAME = "Micrófono DS4 Wireless"   # nombre en Windows del micrófono del control (modo mic_windows)
+
 DEFAULTS = {
     "modo": "auto",
     "perfil_parlante": "sin_cortes",
@@ -54,6 +56,7 @@ DEFAULTS = {
     "ganancia_mic": 50,          # % de la ganancia máxima del micrófono del DS4 (100 % satura la voz)
     "silenciar_audio": False,    # volumen del parlante y audífonos a 0 (en el control)
     "silenciar_mic": False,      # micrófono con ganancia 0 y sin entregar audio
+    "mic_windows": False,        # el micrófono del control como micrófono de Windows (Discord, juegos): ds4_routing
     "tamano_texto": 100,         # % del tamaño de las letras (100, 125, 150, 175)
     "tema": "auto",              # auto (como Windows) / claro / oscuro / calido
     "alto_contraste": False,     # fondo negro, texto blanco, bordes amarillos

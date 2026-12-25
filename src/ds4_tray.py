@@ -80,6 +80,7 @@ class Supervisor:
         self.status = t("Esperando el DS4...")
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
         self.on_cable = True        # la salida de Windows es el cable (False = devuelta al PC, sin control)
+        self.mic_route = False      # con on_cable: modo micrófono en Windows (ds4_routing) en vez del cable
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
         self.audio_kind = None      # "parlante" / "audifonos" ya avisado
         self.detected_at = 0.0      # recién conectado: falta el aviso
@@ -257,6 +258,8 @@ class Supervisor:
                     self.set_state(False, t("Control apagado.") + " " + t("Pulsa PS para encenderlo."))
             if self.on_cable and self.proc is None and (not present or self.off_until_gone):
                 self.output_to_pc()               # control apagado o desconectado: el sonido vuelve al PC
+            if self.on_cable and present:
+                self.check_mic_route()
             if self.proc is None and backoff <= 0 and present and not self.off_until_gone:
                 if not self.on_cable:
                     self.output_to_controller()
@@ -267,10 +270,49 @@ class Supervisor:
         self.stop_stream()
         log("DS4 Wireless Audio cerrado")
 
+    def check_mic_route(self):
+        """Con el control conectado: si cambió la opción del micrófono en Windows, pasar al otro modo; con el
+        modo micrófono, que la salida real siga silenciada y que el envío tome el sonido de la salida actual."""
+        import ds4_routing
+        try:
+            wanted = ds4_routing.wanted(ds4_config.load())
+            if wanted != self.mic_route:
+                log("Micrófono del control en Windows: " + ("activado" if wanted else "desactivado"))
+                self.output_to_pc()
+                self.output_to_controller()
+                self.stop_stream()                  # el envío vuelve a arrancar en el modo nuevo
+                return
+            if not self.mic_route:
+                return
+            import audio_default as ad
+            cur_id, cur_name = ad.current_output()
+            if ad.is_cable(cur_name, cur_id):        # alguien eligió el cable como salida: el PC se oiría en el micrófono
+                log("La salida de Windows pasó al cable: vuelvo a la salida real")
+                self.output_to_controller()
+                self.stop_stream()
+            elif cur_id != ds4_routing.muted_output_id():
+                log(f"La salida de Windows cambió a {cur_name}: el sonido del control sale de ahí")
+                ds4_routing.mute_output(cur_id, cur_name)
+                self.stop_stream()
+            elif ds4_routing.mute_output(cur_id, cur_name):
+                log(f"{cur_name} se había activado: silenciada otra vez (el sonido va al control)")
+        except Exception as exc:  # noqa: BLE001 - nunca tumbar la bandeja por esto
+            log(f"No se pudo revisar el micrófono en Windows: {exc!r}")
+
     def output_to_pc(self):
         """Sin control: Windows vuelve a la salida de antes (y los programas que sonaban por el cable, con ella)."""
         self.on_cable = False
+        if self.mic_route:
+            self.mic_route = False
+            import ds4_routing
+            ds4_routing.restore_all()                # parlantes y micrófono predeterminado como estaban
+            log("Parlantes y micrófono de Windows como estaban")
+            return
         prev_id = restore_output()
+        self.move_apps_back(prev_id)
+
+    def move_apps_back(self, prev_id):
+        """Los programas que sonaban por el cable, a la salida `prev_id` (en segundo plano)."""
         if prev_id and ds4_config.load().get("mover_audio_apps", True):
             def move_back():
                 try:
@@ -284,11 +326,49 @@ class Supervisor:
             threading.Thread(target=move_back, daemon=True).start()
 
     def output_to_controller(self):
-        """El control volvió: el cable otra vez como salida de Windows."""
+        """El control volvió: el cable otra vez como salida de Windows (o, con el micrófono en Windows, la salida
+        real silenciada y el cable como micrófono)."""
+        if ds4_routing_wanted():
+            if self.route_mic():
+                self.on_cable = self.mic_route = True
+                return
+            log("No se pudo usar el micrófono en Windows: sigo con el modo normal")
+        self.mic_route = False
         switched = switch_to_cable()
         self.on_cable = switched is not False
         if switched:
             threading.Thread(target=move_open_apps, args=(self, switched), daemon=True).start()
+
+    def route_mic(self):
+        """Modo micrófono en Windows: salida real silenciada (de ahí sale el sonido del control) y el cable
+        como micrófono predeterminado. True si quedó así."""
+        import audio_default as ad
+        import ds4_devname
+        import ds4_routing
+        try:
+            cable_in = ds4_routing.cable_input_device()
+            if not cable_in or not ad.find_cable_output():
+                log("No encontré VB-Cable para el micrófono")
+                return False
+            cur_id, cur_name = ad.current_output()
+            if ad.is_cable(cur_name, cur_id):        # venía del modo normal: la salida real otra vez
+                real_id = restore_output()
+                if not real_id:
+                    log("No hay otra salida de sonido además del cable")
+                    return False
+                self.move_apps_back(real_id)
+                cur_id, cur_name = ad.current_output()
+            ds4_routing.mute_output(cur_id, cur_name)
+            ds4_routing.use_cable_as_input(cable_in[0])
+            try:
+                ds4_devname.apply(ds4_config.load(), mic_mode=True)   # «Micrófono DS4 Wireless»
+            except Exception as exc:  # noqa: BLE001 - el nombre es cosmético
+                log(f"No se pudo renombrar el micrófono: {exc!r}")
+            log(f"Micrófono del control en Windows: sonido desde {cur_name} (silenciada), voz por el cable")
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log(f"No se pudo preparar el micrófono en Windows: {exc!r}")
+            return False
 
     # Menú
     def restart(self, icon, item):
@@ -313,6 +393,7 @@ class Supervisor:
         self.stop_stream()
         restore_controller()
         restore_output()
+        restore_mic_route()
         close_settings_window()
         log("DS4 Wireless Audio cerrado")
         icon.stop()
@@ -346,6 +427,21 @@ def close_settings_window():
 PREV_OUTPUT = os.path.join(LOG_DIR, "salida_anterior.json")
 
 
+def ds4_routing_wanted():
+    import ds4_routing
+    return ds4_routing.wanted(ds4_config.load())
+
+
+def restore_mic_route():
+    """Parlantes y micrófono predeterminado como antes del modo micrófono (no hace nada si no se usó)."""
+    try:
+        import ds4_routing
+        if not ds4_routing.restore_all():
+            log("No se pudo devolver todo lo del micrófono en Windows")
+    except Exception as exc:  # noqa: BLE001
+        log(f"No se pudo devolver lo del micrófono en Windows: {exc!r}")
+
+
 def switch_to_cable(change=True):
     """Guardar la salida actual de Windows y poner el cable virtual como predeterminado.
     Devuelve (id anterior, nombre anterior, id del cable) si cambió la salida, False si falta VB-Cable."""
@@ -354,7 +450,8 @@ def switch_to_cable(change=True):
     try:
         try:
             import ds4_devname
-            ds4_devname.apply(ds4_config.load())    # «Audífonos Wireless DS4» en vez de «CABLE Input»
+            if change:                              # con el micrófono en Windows, los nombres los pone route_mic
+                ds4_devname.apply(ds4_config.load())    # «Audífonos Wireless DS4» en vez de «CABLE Input»
         except Exception as exc:  # noqa: BLE001 - el nombre es cosmético
             log(f"No se pudo renombrar la salida: {exc!r}")
         cable = ad.find_cable_output()
@@ -485,7 +582,10 @@ def main():
         return
     app_identity()                                  # antes de crear el ícono
     present = bool(find_ds4_path())
-    switched = switch_to_cable(change=present)      # sin control todavía: el sonido sigue en el PC
+    restore_mic_route()                             # si la app se cerró de golpe con el micrófono en Windows
+    mic_mode = ds4_routing_wanted()
+    # Sin control todavía, o con el micrófono en Windows (lo prepara el bucle): el sonido sigue en el PC.
+    switched = switch_to_cable(change=present and not mic_mode)
     if switched is False:
         # Sin VB-Cable no hay de dónde tomar el audio de Windows: avisar y no quedar a medias.
         ctypes.windll.user32.MessageBoxW(
@@ -494,7 +594,7 @@ def main():
               "DS4 Wireless Audio."), "DS4 Wireless Audio", 0x30)
         return
     sup = Supervisor()
-    sup.on_cable = present
+    sup.on_cable = present and not mic_mode
     threading.Thread(target=move_open_apps, args=(sup, switched), daemon=True).start()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),

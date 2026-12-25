@@ -51,6 +51,9 @@ if (-not $Prueba) {
 foreach ($l in $links) { if (Test-Path $l) { Remove-Item $l -Force; Write-Host "Borrado: $l" } }
 if (Test-Path $cfg) { Remove-Item $cfg -Recurse -Force; Write-Host 'Configuración y registros borrados.' }
 if (Test-Path $regKey) { Remove-Item $regKey -Recurse -Force; Write-Host 'Quitado de Aplicaciones instaladas.' }
+if (-not $Prueba) {     # nombre de la app en los avisos de Windows (lo crea la app al abrirse)
+    Remove-Item 'HKCU:\Software\Classes\AppUserModelId\MarcOSJoestar.DS4WirelessAudio' -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # 3. VB-Cable: solo si lo instalamos nosotros
 $reiniciar = $false

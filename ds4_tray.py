@@ -455,6 +455,21 @@ def single_instance():
     return ctypes.get_last_error() != 183
 
 
+APP_ID = "MarcOSJoestar.DS4WirelessAudio"
+
+
+def app_identity():
+    """Que los avisos de Windows digan «DS4 Wireless Audio» y no «Python» (o el nombre del .exe).
+    Windows toma el título del identificador de la app (AppUserModelID) y su nombre registrado para el usuario."""
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{APP_ID}") as k:
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "DS4 Wireless Audio")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except Exception as exc:  # noqa: BLE001 - solo cambia el título del aviso
+        log(f"No se pudo poner el nombre de la app en los avisos: {exc!r}")
+
+
 STARTUP_ARG = "--inicio"     # lo pasa el acceso directo de «Iniciar con Windows»: sin abrir la ventana
 
 
@@ -464,6 +479,7 @@ def main():
         if STARTUP_ARG not in sys.argv:
             subprocess.Popen(app_command("settings"), cwd=HERE)
         return
+    app_identity()                                  # antes de crear el ícono
     present = bool(find_ds4_path())
     switched = switch_to_cable(change=present)      # sin control todavía: el sonido sigue en el PC
     if switched is False:

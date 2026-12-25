@@ -2392,6 +2392,11 @@ def main():
     if not mutex:
         bring_to_front()
         return
+    try:      # en la barra de tareas, como «DS4 Wireless Audio» (no agrupada con Python)
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MarcOSJoestar.DS4WirelessAudio")
+    except (AttributeError, OSError):
+        pass
     root = tk.Tk()
     SettingsWindow(root)
     try:

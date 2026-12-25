@@ -24,7 +24,26 @@ if (-not $fecha) { $fecha = Get-Date -Format 'yyyy-MM-dd' }
 [IO.File]::WriteAllText((Join-Path $root '_build_info.py'), "DATE = `"$fecha`"`n")
 Write-Host "Fecha de la versión: $fecha"
 
-python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico `
+# Nombre y versión dentro del .exe (Windows los muestra en avisos, Administrador de tareas y Propiedades).
+$ver = (python -c "import ds4_version as v; print(v.VERSION)").Trim()
+$n = ($ver.Split('.') + @('0', '0', '0'))[0..3] -join ', '
+$verFile = Join-Path $build 'version_info.txt'
+[IO.File]::WriteAllText($verFile, @"
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=($n), prodvers=($n)),
+  kids=[StringFileInfo([StringTable('040A04B0', [
+    StringStruct('FileDescription', 'DS4 Wireless Audio'),
+    StringStruct('ProductName', 'DS4 Wireless Audio'),
+    StringStruct('CompanyName', 'MarcOSJoestar'),
+    StringStruct('FileVersion', '$ver'),
+    StringStruct('ProductVersion', '$ver'),
+    StringStruct('LegalCopyright', 'MIT License - MarcOSJoestar'),
+    StringStruct('OriginalFilename', 'DS4WirelessAudio.exe')])]),
+    VarFileInfo([VarStruct('Translation', [0x040A, 1200])])]
+)
+"@, (New-Object Text.UTF8Encoding $false))
+
+python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico --version-file $verFile `
     --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas --collect-all vgamepad `
     --add-binary "$ffmpeg;." `
     --add-data "$(Join-Path $root 'ds4.png');." --add-data "$(Join-Path $root 'xbox.png');." `

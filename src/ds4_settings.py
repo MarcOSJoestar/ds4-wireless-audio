@@ -785,6 +785,16 @@ class SettingsWindow:
                               "abierta, eso es el control."), foreground=C["hint"]).grid(
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
+        # El micrófono del control como micrófono de Windows (ds4_routing).
+        mw = ttk.LabelFrame(tab_mic, text=t("Micrófono en Discord y en juegos"), padding=(10, 6))
+        mw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 4))
+        self.mic_win = tk.BooleanVar(value=bool(self.cfg.get("mic_windows")))
+        ttk.Checkbutton(mw, text=t("Usar el micrófono del control en Discord, juegos y otros programas"),
+                        variable=self.mic_win).grid(row=0, column=0, sticky="w")
+        ttk.Label(mw, text=t("En Windows aparece como «{nombre}»: elígelo como micrófono en Discord o en el juego. "
+                             "Mientras el control esté conectado, los parlantes del PC quedan en silencio y su sonido "
+                             "va al control. «Silenciar micrófono» también te silencia ahí.", nombre=t(conf.MIC_NAME)),
+                  foreground=C["hint"], wraplength=560).grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.meter_level = self.meter_hold = 0.0
         self.meter_hold_t = 0.0
         self.mic_gain.trace_add("write", lambda *_: self.mictest.set_gain(int(self.mic_gain.get())))
@@ -932,7 +942,7 @@ class SettingsWindow:
                     self.hp_color, self.gain, self.bright, self.light_fx, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
                     self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on, self.mx_on, self.mx_mode,
-                    self.mx_color):
+                    self.mx_color, self.mic_win):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -1768,6 +1778,7 @@ class SettingsWindow:
                                      "arriba_derecha"),
             "silenciar_audio": bool(self.mute_audio.get()),
             "silenciar_mic": bool(self.mute_mic.get()),
+            "mic_windows": bool(self.mic_win.get()),
             "mouse_activo": bool(self.m_on.get()),
             "mouse_stick": self.stick_key(self.m_stick),
             "mouse_rueda": self.stick_key(self.m_wheel),
@@ -1935,6 +1946,7 @@ class SettingsWindow:
         self.input.set(self.input_shown(d["entrada"]))
         self.mic_gain.set(d["ganancia_mic"])
         self.idle_on.set(bool(d["apagado_auto"]))
+        self.mic_win.set(bool(d.get("mic_windows")))
         self.idle_min.set(str(d["apagado_min"]))
         self.notif.set(bool(d["notificaciones"]))
         self.rename.set(bool(d["renombrar_salida"]))

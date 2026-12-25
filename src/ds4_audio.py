@@ -129,7 +129,7 @@ EXIT_JACK_CHANGED = 3     # código de salida: reiniciar ya (cambió el jack o u
 EXIT_POWERED_OFF = 4      # código de salida: se apagó el control por inactividad
 VOLUME_RAMP_S = 0.012     # subida de volumen: un paso (de 79) cada 12 ms -> de 0 al máximo en ~1 s
 RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
-                "multi_activo", "multi_modo", "control_audio", "calidad_multi")   # requieren reiniciar el envío
+                "multi_activo", "multi_modo", "control_audio", "calidad_multi", "mic_windows")   # requieren reiniciar el envío
 
 
 def open_ds4(path):
@@ -160,6 +160,26 @@ def read_status(h, tries=200):
         if st is not None:
             return st
     return None
+
+
+def windows_mic_target(cfg):
+    """Modo micrófono en Windows (ds4_routing): id de «CABLE Input» donde reproducir la voz del control, o None
+    (modo normal). Solo si la salida de Windows ya no es el cable: si lo fuera, la voz volvería al control y
+    el sonido del PC se oiría en el micrófono."""
+    import ds4_routing
+    if not ds4_routing.wanted(cfg):
+        return None
+    import audio_default as ad
+    cable = ad.find_cable_output()
+    if not cable:
+        print("Micrófono en Windows: no encontré VB-Cable; modo normal")
+        return None
+    cur_id, cur_name = ad.current_output()
+    if ad.is_cable(cur_name, cur_id):
+        print("Micrófono en Windows: la salida de Windows todavía es el cable; modo normal")
+        return None
+    print(f"Micrófono en Windows: sonido del PC desde {cur_name} (loopback), voz del control a {cable[1]}")
+    return cable[0]
 
 
 def watch_activity(path, activity, stop):
@@ -239,23 +259,79 @@ class Mirror:
             k32.CloseHandle(self.h)
 
 
-class MicLink:
-    """Arma el micrófono mientras la ventana de configuración lo pida y le manda las tramas por UDP."""
+class MicToWindows:
+    """Reproduce la voz del control en la entrada del cable («CABLE Input»), que Windows muestra como
+    «Micrófono DS4 Wireless». Sin voz (o silenciado) reproduce silencio: el micrófono nunca se corta."""
 
-    def __init__(self, path, activity=None):
+    CHUNK = 320                  # 20 ms a 16 kHz
+    PREBUFFER = 960              # 60 ms juntados antes de sonar: la voz llega a ráfagas por Bluetooth
+    MAX_BUFFER = 3200            # 200 ms: si se acumula más, se descarta lo viejo (que no crezca el retraso)
+
+    def __init__(self, device_id):
+        import numpy as np
+        self.np = np
+        self.device_id = device_id
+        self.buf = np.zeros(0, np.float32)
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.underruns = 0           # veces que se quedó sin voz en medio (para el registro y las pruebas)
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def feed(self, pcm):
+        with self.lock:
+            self.buf = self.np.concatenate([self.buf, pcm])[-self.MAX_BUFFER:]
+
+    def _run(self):
+        import soundcard as sc
+        from ds4_mic import MIC_RATE
+        try:
+            spk = sc.get_speaker(self.device_id)
+            silence = self.np.zeros(self.CHUNK, self.np.float32)
+            waiting = True               # juntando voz: mientras tanto, silencio (nunca la voz a pedazos)
+            with spk.player(samplerate=MIC_RATE, channels=1, blocksize=self.CHUNK) as player:
+                print(f"{time.strftime('%H:%M:%S')} Micrófono del control -> {spk.name}")
+                while not self.stop.is_set():
+                    with self.lock:
+                        have = len(self.buf)
+                        if waiting and have >= self.PREBUFFER:
+                            waiting = False
+                        elif not waiting and have < self.CHUNK:
+                            waiting = True   # se acabó (silenciado, o una pausa del Bluetooth): volver a juntar
+                            self.underruns += 1
+                        if waiting:
+                            out = silence
+                        else:
+                            out, self.buf = self.buf[:self.CHUNK], self.buf[self.CHUNK:]
+                    player.play(out)
+        except Exception as exc:  # noqa: BLE001 - sin esto el envío al control sigue igual
+            print(f"{time.strftime('%H:%M:%S')} No se pudo usar el micrófono en Windows: {exc!r}")
+
+    def close(self):
+        self.stop.set()
+
+
+class MicLink:
+    """Arma el micrófono mientras la ventana de configuración lo pida (y le manda las tramas por UDP), o
+    siempre si va a Windows (modo micrófono en Windows: `windows_out` = id de «CABLE Input»)."""
+
+    def __init__(self, path, activity=None, windows_out=None):
         import socket
         self.path = path
         self.activity = activity
+        self.windows_out = windows_out
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.port = None
         self.stop = None
         self.dec = None
+        self.player = None
         self.muted = False
 
     def _on_pcm(self, x):
         import numpy as np
         if self.activity is not None and len(x) and np.abs(x).max() > MIC_SPEECH_THRESHOLD:
             self.activity[0] = time.monotonic()
+        if self.player:
+            self.player.feed(x)
 
     def _on_frame(self, fr):
         if self.muted:                 # silenciado: no se entrega nada (la ganancia ya está en 0)
@@ -272,12 +348,14 @@ class MicLink:
             except OSError:
                 pass
 
-    def start(self, port):
+    def start(self, port=None):
         from ds4_mic import MicDecoder, read_mic
         self.port = port
         self.stop = threading.Event()
-        if self.activity is not None:
-            self.dec = MicDecoder(self._on_pcm)     # solo para saber si se habla (apagado automático)
+        if self.windows_out:
+            self.player = MicToWindows(self.windows_out)
+        if self.activity is not None or self.player:
+            self.dec = MicDecoder(self._on_pcm)     # para Windows y para saber si se habla (apagado automático)
         threading.Thread(target=read_mic, daemon=True, args=(
             self.path, self.stop, self._on_frame, lambda st: self._send(b"S" + bytes([st])))).start()
 
@@ -286,7 +364,9 @@ class MicLink:
             self.stop.set()
         if self.dec:
             self.dec.close()
-        self.stop = self.port = self.dec = None
+        if self.player:
+            self.player.close()
+        self.stop = self.port = self.dec = self.player = None
 
     @property
     def on(self):
@@ -360,6 +440,7 @@ def main():
     enable_full_mode(h)
     headphones = False
     watch_jack_changes = False
+    mic_out = None                         # id de «CABLE Input» si la voz del control va a Windows
     if args.auto:
         # Todo sale de la configuración que guarda la ventana (ds4_settings.py).
         cfg = ds4_config.load()
@@ -388,6 +469,10 @@ def main():
         args.gain = float(cfg["ganancia"])
         if args.loopback and cfg["entrada"]:
             args.cable = cfg["entrada"]
+        if args.loopback:
+            mic_out = windows_mic_target(cfg)
+            if mic_out:
+                args.cable = None            # el sonido del PC: loopback de la salida real (silenciada)
         args.rgb = bytes(ds4_config.light_rgb(cfg["color_audifonos" if headphones else "color_parlante"],
                                               cfg["brillo"])).hex()
         print(f"Modo {cfg['modo']}: {'audífonos' if headphones else 'parlante'} ({preset['nombre']})")
@@ -470,7 +555,7 @@ def main():
     buffering = True
     write_times, send_marks = [], []
     next_cfg_check = 0.0
-    mic = MicLink(paths[0], activity)
+    mic = MicLink(paths[0], activity, mic_out)
     next_mic_check = next_keepalive = next_light_frame = 0.0
     # Órdenes de la ventana (vibración): UDP local, sin bloquear el bucle.
     import socket
@@ -586,8 +671,8 @@ def main():
             if now >= next_mic_check:
                 next_mic_check = now + 0.2
                 port = ds4_config.mic_request_port()
-                if port and not mic.on and not (args.auto and ds4_multi.mirror_mode(live_cfg)):
-                    print(f"Micrófono armado (prueba de la ventana, puerto {port})")
+                if (port or mic_out) and not mic.on and not (args.auto and ds4_multi.mirror_mode(live_cfg)):
+                    print(f"Micrófono armado ({'prueba de la ventana, puerto ' + str(port) if port else 'para Windows'})")
                     ctrl[2] = 0xA1
                     mic_cfg = ds4_config.load()
                     ctrl[23] = ds4_config.mic_gain(mic_cfg)
@@ -596,8 +681,8 @@ def main():
                     mic.start(port)
                     next_keepalive = now + 0.5
                 elif mic.on and port != mic.port:
-                    if port:
-                        mic.port = port
+                    if port or mic_out:
+                        mic.port = port              # con el modo Windows, sigue armado sin la prueba
                     else:
                         print("Micrófono desarmado")
                         mic.end()

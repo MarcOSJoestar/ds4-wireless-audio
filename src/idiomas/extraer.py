@@ -42,7 +42,7 @@ def keys():
     import ds4_multi
     found += list(ds4_multi.MODES.values())
     found += [a for a in i.ACTIONS if not (a.startswith("F") and a[1:].isdigit())]
-    found += [c.DEFAULTS["nombre_salida"], "desde el menú", "sin uso"]
+    found += [c.DEFAULTS["nombre_salida"], c.MIC_NAME, "desde el menú", "sin uso"]
     found += ["panel táctil"] + [i.combo_problem(b, o) for b, o in
                                  ((["L1"], ()), (["PS", "share"], ()), (["L1", "R1"], (["R1", "L1"],)))]
     try:

@@ -35,9 +35,10 @@ FAQ = [
         "Si suena saturado, baja la ganancia del micrófono.",
     ]),
     ("Discord o los juegos no ven el micrófono", [
-        "Por ahora el micrófono del control solo se usa en la prueba de esta app.",
-        "Para usarlo en Discord o en juegos hace falta un segundo cable de audio virtual.",
-        "Esa función llegará en una próxima versión.",
+        "Ve a la pestaña Micrófono y activa «Usar el micrófono del control en Discord, juegos y otros programas».",
+        "En Discord (Ajustes → Voz y vídeo) o en el juego, elige «Micrófono DS4 Wireless» como dispositivo de entrada.",
+        "Mientras el control esté conectado, los parlantes del PC quedan en silencio: su sonido va al control.",
+        "Para silenciarte, usa «Silenciar micrófono» o el atajo del control (panel táctil + L1).",
     ]),
     ("Cómo silenciar rápido el audio o el micrófono", [
         "Usa los botones de arriba de esta ventana.",

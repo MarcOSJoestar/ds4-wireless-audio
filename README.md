@@ -75,6 +75,12 @@ Los cambios se aplican **al instante**, sin botón de guardar. Está en tres pes
 - **▶ Reproducir:** suena por la salida de Windows; con la app abierta, eso es el control.
 - Si el envío de audio está corriendo, la ventana le pide el micrófono a él y la música no se interrumpe. Si no, enciende el micrófono por su cuenta.
 
+**Micrófono en Discord y en juegos** (pestaña Micrófono, opcional, sin instalar nada más):
+- Marca **«Usar el micrófono del control en Discord, juegos y otros programas»**. En Windows aparece un micrófono llamado **«Micrófono DS4 Wireless (DualShock 4)»** y queda como predeterminado; en Discord elígelo en *Ajustes → Voz y vídeo → Dispositivo de entrada*.
+- **Silenciar micrófono** (o touchpad + L1) también te silencia ahí.
+- Cómo funciona: VB-Cable pasa a llevar tu voz (CABLE Input → CABLE Output, renombrado). El sonido del PC se toma de tu salida real (parlantes de la notebook) con captura *loopback*, y esa salida queda **silenciada** mientras el control está conectado, así que todo suena solo en el control. Al desconectar el control, salir de la app o desmarcar la opción, todo vuelve a como estaba.
+- En Windows, la salida de VB-Cable aparece como «No usar: lleva el micrófono del control»: no la elijas como salida.
+
 **Apagado automático:** el control se apaga si durante el tiempo elegido no suena nada, no se habla por el micrófono (solo cuenta mientras está encendido) y no se tocan botones, gatillos ni sticks. No cuenta el giroscopio. También está el botón **Apagar el control ahora**.
 
 Botones: **Valores recomendados**, **Deshacer cambios** (vuelve a como estaba al abrir la ventana) y **Cerrar**.
@@ -263,7 +269,6 @@ Pruebas finales con YouTube y música:
 
 ## 7. Pendientes e ideas
 
-- **Micrófono como dispositivo de Windows** (para Discord y juegos): ya se recibe y se decodifica. Falta un segundo cable virtual, porque VB-Cable trae uno solo y lo usa la salida.
 - **Jugar con audio y micrófono:** probar Steam Input (también escribe en el control) y los juegos con los reportes 0x13–0x15.
 - **Estéreo real en los audífonos:** ahora el mismo audio va a los dos oídos. El formato dual permite izquierdo y derecho por separado; habría que codificar cada canal y armar la trama dual.
 - **Ahorro de batería:** dejar de enviar durante los silencios.

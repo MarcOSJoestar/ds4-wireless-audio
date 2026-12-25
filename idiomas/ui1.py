@@ -54,9 +54,6 @@ T = {
                  "คุณภาพ:", "Kvalitet:", "Jakość:", "Kalite:"),
     "Volumen:": ("Volume:", "Volume:", "Volume :", "Lautstärke:", "Volume:", "音量：", "音量：", "볼륨:", "Громкость:",
                  "ระดับเสียง:", "Volym:", "Głośność:", "Ses düzeyi:"),
-    "Color de la luz:": ("Light color:", "Cor da luz:", "Couleur de la lumière :", "Lichtfarbe:", "Colore della luce:",
-                         "ライトの色：", "灯光颜色：", "라이트 색상:", "Цвет подсветки:", "สีไฟ:", "Ljusfärg:",
-                         "Kolor światła:", "Işık rengi:"),
     "Ganancia (menos = menos saturación):": (
         "Gain (lower = less distortion):", "Ganho (menos = menos saturação):", "Gain (moins = moins de saturation) :",
         "Verstärkung (weniger = weniger Übersteuerung):", "Guadagno (meno = meno saturazione):",

@@ -440,16 +440,25 @@ class ControllerTest:
 
 
 class Tooltip:
-    """Explicación corta que aparece al dejar el mouse encima (o al llegar con Tab) de una opción."""
+    """Explicación corta que aparece al dejar el mouse encima de una opción, o al hacer clic en su ⓘ.
+    (No al recibir el foco: al entrar a una pestaña, Tk enfoca la primera opción y el cartel salía solo.)"""
 
-    def __init__(self, widget, text, delay_ms=400):
+    def __init__(self, widget, text, delay_ms=400, click=False):
         self.widget, self.text, self.delay = widget, text, delay_ms
         self.tip = self.job = None
         widget.bind("<Enter>", self.schedule, add="+")
         widget.bind("<Leave>", self.hide, add="+")
-        widget.bind("<ButtonPress>", self.hide, add="+")
-        widget.bind("<FocusIn>", self.show, add="+")
         widget.bind("<FocusOut>", self.hide, add="+")
+        if click:                                       # el ⓘ: un clic lo abre o lo cierra
+            widget.bind("<Button-1>", self.toggle, add="+")
+        else:
+            widget.bind("<ButtonPress>", self.hide, add="+")
+
+    def toggle(self, _event=None):
+        if self.tip:
+            self.hide()
+        else:
+            self.show()
 
     def schedule(self, _event=None):
         self.cancel()
@@ -541,39 +550,31 @@ class SettingsWindow:
             var.trace_add("write", lambda *_: self.refresh_mutes())
         tabs = ttk.Notebook(main)
         tabs.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
-        tab_audio = ttk.Frame(tabs, padding=(8, 6))
-        tab_mic = ttk.Frame(tabs, padding=(8, 6))
-        tab_gen = ttk.Frame(tabs, padding=(8, 6))
-        tab_ctl = ttk.Frame(tabs, padding=(8, 6))
-        tab_mouse = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_audio, text="  " + t("Audio") + "  ")
-        tabs.add(tab_mic, text="  " + t("Micrófono") + "  ")
-        tabs.add(tab_ctl, text="  " + t("Control") + "  ")
-        tabs.add(tab_mouse, text="  " + t("Mouse y teclas") + "  ")
-        tab_xbox = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_xbox, text="  " + t("Xbox") + "  ")
-        tab_games = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_games, text="  " + t("Juegos") + "  ")
-        tabs.add(tab_gen, text="  " + t("General") + "  ")
-        tab_a11y = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_a11y, text="  " + t("Accesibilidad") + "  ")
+        self.tabs, self.pages = tabs, []
+        tab_audio = self.page(t("Audio"))
+        tab_mic = self.page(t("Micrófono"))
+        tab_ctl = self.page(t("Control"))
+        tab_mouse = self.page(t("Mouse y teclas"))
+        tab_xbox = self.page(t("Xbox"))
+        tab_games = self.page(t("Juegos"))
+        tab_gen = self.page(t("General"))
+        tab_a11y = self.page(t("Accesibilidad"))
         self.build_accessibility(tab_a11y)
-        tab_help = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_help, text="  " + t("Ayuda") + "  ")
+        tab_help = self.page(t("Ayuda"))
         self.build_help(tab_help)
-        tab_exp = ttk.Frame(tabs, padding=(8, 6))
-        tabs.add(tab_exp, text="  " + t("Experimental") + "  ")
-        tab_about = ttk.Frame(tabs, padding=(16, 12))
-        tabs.add(tab_about, text="  " + t("Acerca de") + "  ")
+        tab_exp = self.page(t("Experimental"))
+        tab_about = self.page(t("Acerca de"), padding=(16, 12))
         self.build_about(tab_about)
         for tab in (tab_audio, tab_mic, tab_ctl, tab_mouse, tab_xbox, tab_games, tab_gen):
             tab.columnconfigure(0, weight=1)
-        self.tabs, self.tab_ctl = tabs, tab_ctl
+        self.tab_ctl = tab_ctl.outer         # lo que devuelve tabs.select() es el recuadro de afuera
 
         # Salida
         out = ttk.LabelFrame(tab_audio, text=t("Salida de audio"), padding=(10, 6))
         out.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 4))
-        self.mode = self.combo(out, 0, t("Usar:"), conf.MODES, self.cfg["modo"])
+        self.mode = self.combo(out, 0, t("Usar:"), conf.MODES, self.cfg["modo"],
+                               tip=t("Por dónde suena el control. «Automático» cambia solo al enchufar o desenchufar "
+                                     "audífonos en el control."))
         self.bt_quality = self.combo(out, 1, t("Con 2 controles conectados:"), conf.MULTI_QUALITY,
                                      self.cfg["calidad_multi"])
         ttk.Label(out, text=t("Todo lo que está conectado por Bluetooth (otro control, audífonos, mouse, teclado) "
@@ -588,23 +589,23 @@ class SettingsWindow:
         # Parlante
         spk = ttk.LabelFrame(tab_audio, text=t("Parlante del control"), padding=(10, 6))
         spk.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        quality_tip = t("Más calidad manda más datos por Bluetooth y puede cortarse. Si se corta, elige una opción "
+                        "más liviana.")
         self.spk_preset = self.combo(spk, 0, t("Calidad:"),
                                      {k: v["nombre"] for k, v in conf.SPEAKER_PRESETS.items()},
-                                     self.cfg["perfil_parlante"])
+                                     self.cfg["perfil_parlante"], tip=quality_tip)
         self.spk_vol = self.scale(spk, 1, t("Volumen:"), 0, 79, self.cfg["volumen_parlante"])
-        self.spk_color = self.color(spk, 2, t("Color de la luz:"), self.cfg["color_parlante"])
 
         # Audífonos
         hp = ttk.LabelFrame(tab_audio, text=t("Audífonos (jack del control)"), padding=(10, 6))
         hp.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
         self.hp_preset = self.combo(hp, 0, t("Calidad:"),
                                     {k: v["nombre"] for k, v in conf.HEADPHONE_PRESETS.items()},
-                                    self.cfg["perfil_audifonos"])
+                                    self.cfg["perfil_audifonos"], tip=quality_tip)
         self.hp_vol = self.scale(hp, 1, t("Volumen:"), 0, 79, self.cfg["volumen_audifonos"])
         ttk.Label(hp, text=t("Recomendado: hasta {n}. Para subir más se pide confirmar, para cuidar tu audición.",
                              n=conf.SAFE_HP_VOLUME), foreground=C["muted"], wraplength=520).grid(
             row=2, column=0, columnspan=3, sticky="w")
-        self.hp_color = self.color(hp, 3, t("Color de la luz:"), self.cfg["color_audifonos"])
         self._asking_volume = False
         self.hp_vol.trace_add("write", lambda *_: self.check_high_volume())
 
@@ -615,34 +616,63 @@ class SettingsWindow:
             lang_title += "  ·  Language"
         lf = ttk.LabelFrame(tab_gen, text=lang_title, padding=(10, 6))
         lf.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
-        gen = ttk.LabelFrame(tab_gen, text=t("General"), padding=(10, 6))
-        gen.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
-        self.gain = self.scale(gen, 0, t("Ganancia (menos = menos saturación):"), 30, 100,
-                               round(self.cfg["ganancia"] * 100), suffix=" %")
-        self.bright = self.scale(gen, 1, t("Brillo de la luz (0 = apagada):"), 0, 100, self.cfg["brillo"], suffix=" %")
+        # Audio: de dónde sale el sonido que se manda al control
+        src = ttk.LabelFrame(tab_audio, text=t("Sonido de Windows"), padding=(10, 6))
+        src.grid(row=4, column=0, columnspan=3, sticky="ew", pady=4)
         self.inputs = {shown_input(n): n for n in audio_inputs()}        # texto mostrado -> nombre real
-        ttk.Label(gen, text=t("Capturar audio de:")).grid(row=2, column=0, sticky="w", pady=3)
+        lab = ttk.Label(src, text=t("Capturar audio de:"))
+        lab.grid(row=0, column=0, sticky="w", pady=3)
         self.input = tk.StringVar(value=self.input_shown(self.cfg["entrada"]))
         inputs = list(self.inputs)
-        ttk.Combobox(gen, textvariable=self.input, values=inputs, width=42, state="readonly" if inputs else "normal"
-                     ).grid(row=2, column=1, columnspan=2, sticky="w", pady=3)
-        self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
-        ttk.Checkbutton(gen, text=t("Iniciar con Windows"), variable=self.startup).grid(row=3, column=0, columnspan=3,
-                                                                                    sticky="w", pady=(6, 0))
+        ttk.Combobox(src, textvariable=self.input, values=inputs, width=42, state="readonly" if inputs else "normal"
+                     ).grid(row=0, column=1, columnspan=2, sticky="w", pady=3)
+        self.info(src, 0, lab, t("De dónde toma la app el sonido que manda al control. Déjalo en «Audio de Windows "
+                                 "(recomendado)»: así suena en el control todo lo que se escucha en el PC."))
+        self.gain = self.scale(src, 1, t("Ganancia (menos = menos saturación):"), 30, 100,
+                               round(self.cfg["ganancia"] * 100), suffix=" %",
+                               tip=t("Cuánto se amplifica el sonido antes de mandarlo al control. Si a volumen alto "
+                                     "se escucha distorsionado o «reventado», bájala. No es el volumen: para eso "
+                                     "usa Volumen, más arriba."))
         self.rename = tk.BooleanVar(value=bool(self.cfg["renombrar_salida"]))
-        ttk.Checkbutton(gen, text=t("Mostrar el cable en Windows como «{nombre}»",
-                                                  nombre=t(self.cfg["nombre_salida"]) + " (DualShock 4)"),
-                        variable=self.rename).grid(row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.check_tip(src, 2, t("Mostrar el cable en Windows como «{nombre}»",
+                                 nombre=t(self.cfg["nombre_salida"]) + " (DualShock 4)"), self.rename,
+                       t("Cambia el nombre con el que aparece en Windows la salida de sonido de la app, para "
+                         "reconocerla fácil en la lista de dispositivos de sonido."))
+
+        # General: luz del control
+        light = ttk.LabelFrame(tab_gen, text=t("Luz del control"), padding=(10, 6))
+        light.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        self.bright = self.scale(light, 0, t("Brillo de la luz (0 = apagada):"), 0, 100, self.cfg["brillo"],
+                                 suffix=" %", tip=t("Qué tan fuerte se enciende la barra de luz del control. Menos "
+                                                    "brillo gasta menos batería; 0 la apaga."))
+        color_tip = t("El color de la luz te dice por dónde sale el sonido: uno para el parlante y otro para los "
+                      "audífonos. Con la batería baja se pone roja.")
+        self.spk_color = self.color(light, 1, t("Con el parlante:"), self.cfg["color_parlante"], tip=color_tip)
+        self.hp_color = self.color(light, 2, t("Con los audífonos:"), self.cfg["color_audifonos"], tip=color_tip)
+
+        gen = ttk.LabelFrame(tab_gen, text=t("General"), padding=(10, 6))
+        gen.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        self.startup = tk.BooleanVar(value=os.path.exists(STARTUP_LNK))
+        self.check_tip(gen, 3, t("Iniciar con Windows"), self.startup,
+                       t("Abre la app sola al encender el PC, para que el control suene desde el principio y los "
+                         "juegos ya abran con el sonido en el control."))
         ovf = ttk.Frame(gen)
         ovf.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.overlay = tk.BooleanVar(value=bool(self.cfg["overlay"]))
-        ttk.Checkbutton(ovf, text=t("Cartel en pantalla al silenciar, en la esquina:"),
-                        variable=self.overlay).pack(side="left")
+        ov_check = ttk.Checkbutton(ovf, text=t("Cartel en pantalla al silenciar, en la esquina:"),
+                                   variable=self.overlay)
+        ov_check.pack(side="left")
         self.overlay_opts = translated(OVERLAY_POS)
         self.overlay_pos = tk.StringVar(value=self.overlay_opts.get(self.cfg["overlay_posicion"],
                                                                     self.overlay_opts["arriba_derecha"]))
         ttk.Combobox(ovf, textvariable=self.overlay_pos, values=list(self.overlay_opts.values()), state="readonly",
                      width=20).pack(side="left", padx=(6, 0))
+        ov_tip = t("Un cartel semitransparente en una esquina de la pantalla mientras el audio o el micrófono están "
+                   "silenciados, para que no se te olvide.")
+        Tooltip(ov_check, ov_tip)
+        ov_info = ttk.Label(ovf, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
+        ov_info.pack(side="left", padx=(6, 0))
+        Tooltip(ov_info, ov_tip, click=True)
         ttk.Label(gen, text=t("Los atajos del control (silenciar, mouse y teclas) se eligen en la pestaña Control."),
                   foreground=C["muted"]).grid(row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(lf, text=t("Idioma:")).pack(side="left")
@@ -654,17 +684,19 @@ class SettingsWindow:
                      height=16).pack(side="left", padx=(6, 0))
         self.lang.trace_add("write", lambda *_: self.change_language())
         self.notif = tk.BooleanVar(value=bool(self.cfg["notificaciones"]))
-        ttk.Checkbutton(gen, text=t("Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, modo mouse)"),
-                        variable=self.notif).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.check_tip(gen, 4, t("Mostrar avisos (DS4 detectado, por dónde sale el audio, desconectado, apagado, "
+                                 "modo mouse)"), self.notif,
+                       t("Mensajes de Windows en la esquina de la pantalla cuando pasa algo con el control, por "
+                         "ejemplo cuando se conecta o cambia la salida de sonido."))
         self.move_apps = tk.BooleanVar(value=bool(self.cfg["mover_audio_apps"]))
-        self.check_tip(gen, 8, t("Pasar al control el audio de los programas que ya estaban abiertos"), self.move_apps,
+        self.check_tip(src, 3, t("Pasar al control el audio de los programas que ya estaban abiertos"), self.move_apps,
                        t("Al abrir DS4 Wireless Audio, los programas que ya sonaban por los parlantes se pasan al "
                          "control. Algunos juegos no se dejan mover: en ese caso te avisa cuál reiniciar. Para "
                          "evitarlo, abre DS4 Wireless Audio antes que el juego (o márcala para iniciar con Windows)."))
 
         # Apagado automático
         pw = ttk.LabelFrame(tab_gen, text=t("Apagado del control"), padding=(10, 6))
-        pw.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        pw.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
         row = ttk.Frame(pw)
         row.grid(row=0, column=0, columnspan=3, sticky="w")
         self.idle_on = tk.BooleanVar(value=bool(self.cfg["apagado_auto"]))
@@ -684,7 +716,7 @@ class SettingsWindow:
 
         # Guardar y cargar la configuración en un archivo .sds4 (ds4_sds4.py)
         sv = ttk.LabelFrame(tab_gen, text=t("Guardar y cargar la configuración"), padding=(10, 6))
-        sv.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
+        sv.grid(row=4, column=0, columnspan=3, sticky="ew", pady=4)
         svb = ttk.Frame(sv)
         svb.grid(row=0, column=0, sticky="w")
         ttk.Button(svb, text="💾 " + t("Guardar configuración…"), command=self.save_config_file).pack(side="left")
@@ -838,12 +870,21 @@ class SettingsWindow:
         # Botones
         self.note = ttk.Label(main, text=t("Los cambios se aplican al instante."), foreground=C["muted"])
         self.note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        btns = ttk.Frame(main)
-        btns.grid(row=3, column=0, columnspan=3, sticky="e", pady=(6, 0))
+        bottom = ttk.Frame(main)
+        bottom.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        bottom.columnconfigure(0, weight=1)
+        # Siempre a la vista: para qué está hecho (el audio de las copias de DS4 suele fallar).
+        ttk.Label(bottom, text="ⓘ " + t("Hecho para un DualShock 4 original y un solo control. Con controles "
+                                        "alternativos u OEM puede no funcionar."),
+                  foreground=C["hint"], wraplength=520).grid(row=0, column=0, sticky="w")
+        btns = ttk.Frame(bottom)
+        btns.grid(row=0, column=1, sticky="e")
         ttk.Button(btns, text=t("Valores recomendados"), command=self.reset).pack(side="left", padx=4)
         ttk.Button(btns, text=t("Deshacer cambios"), command=self.undo).pack(side="left", padx=4)
         ttk.Button(btns, text=t("Cerrar"), command=self.close).pack(side="left", padx=4)
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind_all("<MouseWheel>", self.wheel, add="+")
+        self.size_pages()
         self.refresh_mutes()
         self.tick()
         # Se puede agrandar, pero no achicar más de lo necesario para que se vea todo.
@@ -965,7 +1006,7 @@ class SettingsWindow:
         info = ttk.Label(fr, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
         info.pack(side="left", padx=(6, 0))
         Tooltip(cb, tip)
-        Tooltip(info, tip)
+        Tooltip(info, tip, click=True)
         return fr
 
     # Dos controles a la vez (experimental, ds4_multi.py)
@@ -1000,7 +1041,7 @@ class SettingsWindow:
             info = ttk.Label(fr, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
             info.pack(side="left", padx=(6, 0))
             Tooltip(rb, tips[key])
-            Tooltip(info, tips[key])
+            Tooltip(info, tips[key], click=True)
             self.mx_radios.append(rb)
 
         who = ttk.LabelFrame(tab, text=t("Controles"), padding=(10, 6))
@@ -1134,8 +1175,9 @@ class SettingsWindow:
             box.grid(row=r, column=1, sticky="w", padx=(8, 0), pady=2)
             info = ttk.Label(ed, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
             info.grid(row=r, column=2, sticky="w", padx=(6, 0))
-            for w in (lab, box, info):
+            for w in (lab, box):
                 Tooltip(w, tips[opt])
+            Tooltip(info, tips[opt], click=True)
             var.trace_add("write", lambda *_, o=opt: self.game_option_changed(o))
             self.g_vars[opt] = var
             self.g_boxes.append(box)
@@ -1516,9 +1558,12 @@ class SettingsWindow:
         show()
 
     # Controles
-    def combo(self, parent, row, label, options, value):
+    def combo(self, parent, row, label, options, value, tip=None):
         options = translated(options)
-        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        lab = ttk.Label(parent, text=label)
+        lab.grid(row=row, column=0, sticky="w", pady=3)
+        if tip:
+            self.info(parent, row, lab, tip)
         var = tk.StringVar(value=options.get(value, next(iter(options.values()))))
         cb = ttk.Combobox(parent, textvariable=var, values=list(options.values()), state="readonly", width=42)
         cb.grid(row=row, column=1, columnspan=2, sticky="w", pady=3)
@@ -1551,8 +1596,62 @@ class SettingsWindow:
                 var.set(self.actions.get(p["botones"].get(k, "(nada)"), t("(nada)")))
         self.show_preset()
 
-    def scale(self, parent, row, label, lo, hi, value, suffix=""):
-        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+    def info(self, parent, row, label, tip):
+        """Explicación de una opción: al pasar el mouse por su nombre, o con clic en el ⓘ (al final de la fila)."""
+        Tooltip(label, tip)
+        mark = ttk.Label(parent, text="ⓘ", foreground=C["accent"], cursor="question_arrow")
+        mark.grid(row=row, column=3, sticky="w", padx=(6, 0))
+        Tooltip(mark, tip, click=True)
+
+    def page(self, title, padding=(8, 6)):
+        """Pestaña con barra para bajar: con letra grande, lo que no entra se ve deslizando (no se pierde)."""
+        bg = C["bg"] or ttk.Style().lookup("TFrame", "background")
+        outer = ttk.Frame(self.tabs)
+        outer.rowconfigure(0, weight=1)
+        outer.columnconfigure(0, weight=1)
+        canvas = tk.Canvas(outer, highlightthickness=0, borderwidth=0, bg=bg)
+        canvas.grid(row=0, column=0, sticky="nsew")
+        bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        inner = ttk.Frame(canvas, padding=padding)
+        item = canvas.create_window(0, 0, window=inner, anchor="nw")
+
+        def fit(_event=None):
+            canvas.itemconfigure(item, width=max(canvas.winfo_width(), inner.winfo_reqwidth()))
+            canvas.configure(scrollregion=(0, 0, inner.winfo_reqwidth(), inner.winfo_reqheight()))
+            if inner.winfo_reqheight() > canvas.winfo_height() + 2:
+                bar.grid(row=0, column=1, sticky="ns")
+            else:
+                bar.grid_remove()
+                canvas.yview_moveto(0)
+        inner.bind("<Configure>", fit)
+        canvas.bind("<Configure>", fit)
+        inner.outer, inner.canvas = outer, canvas
+        self.tabs.add(outer, text="  " + title + "  ")
+        self.pages.append(inner)
+        return inner
+
+    def wheel(self, event):
+        """Rueda del mouse: baja la pestaña abierta si tiene más contenido del que se ve."""
+        page = next((p for p in self.pages if str(p.outer) == self.tabs.select()), None)
+        if page is None or not str(event.widget).startswith(str(page.outer)):
+            return
+        if isinstance(event.widget, (ttk.Combobox, ttk.Scale, tk.Listbox, tk.Text)):
+            return
+        if page.winfo_reqheight() > page.canvas.winfo_height() + 2:
+            page.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def size_pages(self):
+        """Tamaño inicial de cada pestaña: el de su contenido (la ventana después se limita a la pantalla)."""
+        for p in self.pages:
+            p.update_idletasks()
+            p.canvas.configure(width=p.winfo_reqwidth(), height=p.winfo_reqheight())
+
+    def scale(self, parent, row, label, lo, hi, value, suffix="", tip=None):
+        lab = ttk.Label(parent, text=label)
+        lab.grid(row=row, column=0, sticky="w", pady=3)
+        if tip:
+            self.info(parent, row, lab, tip)
         var = tk.IntVar(value=int(value))
         txt = ttk.Label(parent, width=6)
         ttk.Scale(parent, from_=lo, to=hi, orient="horizontal", length=220, variable=var,
@@ -1562,8 +1661,11 @@ class SettingsWindow:
         txt.grid(row=row, column=2, sticky="w")
         return var
 
-    def color(self, parent, row, label, value):
-        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+    def color(self, parent, row, label, value, tip=None):
+        lab = ttk.Label(parent, text=label)
+        lab.grid(row=row, column=0, sticky="w", pady=3)
+        if tip:
+            self.info(parent, row, lab, tip)
         var = tk.StringVar(value=value)
         swatch = tk.Label(parent, width=4, bg="#" + value, relief="groove")
         swatch.grid(row=row, column=1, sticky="w", pady=3)

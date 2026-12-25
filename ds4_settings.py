@@ -1469,9 +1469,12 @@ class SettingsWindow:
         wrap = 620
         ttk.Label(tab, text=t("Usa el parlante, el jack de audífonos y el micrófono del DualShock 4 por Bluetooth "
                               "en Windows, como en una PS4."), wraplength=wrap).grid(row=2, column=0, sticky="w")
-        ttk.Label(tab, text=t("Hecho por {autor} con la ayuda de Claude, una inteligencia artificial de Anthropic.",
-                              autor=v.AUTHOR), wraplength=wrap, font=("Segoe UI", 9, "bold")).grid(
-            row=3, column=0, sticky="w", pady=(10, 4))
+        made = ttk.Frame(tab)
+        made.grid(row=3, column=0, sticky="w", pady=(10, 4))
+        ttk.Label(made, text=t("Hecho por {autor} con la ayuda de Claude, una inteligencia artificial de Anthropic.",
+                               autor=v.AUTHOR), wraplength=wrap, font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        ttk.Label(made, text=t("Código libre bajo la licencia MIT: puedes usarlo, cambiarlo y compartirlo, "
+                               "manteniendo el nombre del autor."), wraplength=wrap).pack(anchor="w", pady=(2, 0))
         req = ttk.Frame(tab)                 # requisitos: el audio solo funciona bien con DS4 originales
         req.grid(row=4, column=0, sticky="w", pady=(4, 0))
         ttk.Label(req, text=t("Requisitos"), font=("Segoe UI", 9, "bold")).pack(anchor="w")

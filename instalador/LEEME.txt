@@ -84,4 +84,6 @@ El desinstalador:
   "Remove Driver" y después reinicia el PC. Si ya tenías VB-Cable antes, lo deja.
 - Quita ViGEmBus SOLO si lo instaló este instalador (si lo usa DS4Windows, lo deja).
 
+Código libre bajo la licencia MIT (ver LICENCIA.txt).
+
 Proyecto en desarrollo y probado en un solo PC. Si algo falla, avisa y manda el registro.

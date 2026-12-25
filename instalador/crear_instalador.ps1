@@ -39,6 +39,7 @@ Copy-Item (Join-Path $build 'dist\DS4WirelessAudio') $pkg -Recurse
 foreach ($f in 'Instalar.bat', 'Desinstalar.bat', 'instalar.ps1', 'desinstalar.ps1', 'LEEME.txt') {
     Copy-Item (Join-Path $PSScriptRoot $f) $pkg
 }
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $pkg 'LICENCIA.txt')
 $zip = "$pkg.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path "$pkg\*" -DestinationPath $zip -CompressionLevel Optimal

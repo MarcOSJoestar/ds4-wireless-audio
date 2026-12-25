@@ -16,6 +16,10 @@ Audio por **Bluetooth** para el control **DualShock 4 (PS4)** en Windows. Hace s
 - **Para el micrófono:** audífonos con micrófono y conector de 3,5 mm de 4 polos (como los de PS4 o de celular), enchufados al control.
 - **Opcional, para la pestaña Xbox:** ViGEmBus. Viene incluido y el instalador pregunta si instalarlo.
 
+## Licencia
+
+Código libre bajo la [licencia MIT](LICENSE): se puede usar, cambiar y compartir, manteniendo el aviso de copyright. Los componentes de terceros que usa o incluye el instalador (VB-Cable, FFmpeg, ViGEmBus, Python y sus paquetes) siguen con sus propias licencias.
+
 ## Descargar
 
 El instalador está en [Releases](../../releases): descarga `DS4WirelessAudio_Instalador.zip`, descomprímelo y ejecuta `Instalar.bat`. Las instrucciones están en `LEEME.txt`, dentro del zip. Para usarlo desde el código, ver la sección 2.

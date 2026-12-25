@@ -280,4 +280,20 @@ T = {
                "Kopiera", "Kopiuj", "Kopyala"),
     "Copiado.": ("Copied.", "Copiado.", "Copié.", "Kopiert.", "Copiato.", "コピーしました。", "已复制。", "복사했습니다.",
                  "Скопировано.", "คัดลอกแล้ว", "Kopierat.", "Skopiowano.", "Kopyalandı."),
+    "Código libre bajo la licencia MIT: puedes usarlo, cambiarlo y compartirlo, manteniendo el nombre del autor.": (
+        "Open source under the MIT license: you can use, change and share it, keeping the author’s name.",
+        "Código aberto sob a licença MIT: você pode usar, alterar e compartilhar, mantendo o nome do autor.",
+        "Logiciel libre sous licence MIT : vous pouvez l’utiliser, le modifier et le partager en gardant le nom de "
+        "l’auteur.",
+        "Freie Software unter der MIT-Lizenz: Du darfst sie nutzen, ändern und teilen, wenn der Name des Autors "
+        "erhalten bleibt.",
+        "Codice libero con licenza MIT: puoi usarlo, modificarlo e condividerlo, mantenendo il nome dell’autore.",
+        "MIT ライセンスのオープンソースです。作者名を残せば、自由に使用・改変・共有できます。",
+        "采用 MIT 许可证的开源软件：保留作者姓名即可自由使用、修改和分享。",
+        "MIT 라이선스의 오픈 소스입니다. 작성자 이름을 유지하면 자유롭게 사용, 수정, 공유할 수 있습니다.",
+        "Открытый код под лицензией MIT: можно использовать, изменять и распространять, сохраняя имя автора.",
+        "โอเพนซอร์สภายใต้สัญญาอนุญาต MIT: ใช้ แก้ไข และแชร์ได้ โดยคงชื่อผู้สร้างไว้",
+        "Öppen källkod under MIT-licensen: du får använda, ändra och dela den om upphovsmannens namn finns kvar.",
+        "Otwarty kod na licencji MIT: możesz go używać, zmieniać i udostępniać, zachowując nazwisko autora.",
+        "MIT lisansıyla açık kaynak: yazarın adını koruyarak kullanabilir, değiştirebilir ve paylaşabilirsiniz."),
 }

@@ -543,10 +543,22 @@ class SettingsWindow:
         mutes.grid(row=0, column=2, sticky="e")
         self.mute_audio = tk.BooleanVar(value=bool(self.cfg["silenciar_audio"]))
         self.mute_mic = tk.BooleanVar(value=bool(self.cfg["silenciar_mic"]))
-        self.btn_mute_audio = ttk.Button(mutes, width=20, command=lambda: self.mute_audio.set(not self.mute_audio.get()))
+        # Ancho del texto más largo (silenciar / activar): que el botón no salte ni corte el texto en otros idiomas.
+        import math
+        from tkinter import font as tkfont
+        bfont = tkfont.nametofont(ttk.Style().lookup("TButton", "font") or "TkDefaultFont")
+        zero = bfont.measure("0") or 1          # ttk mide el ancho en «ceros» de la fuente
+
+        def chars(*texts):
+            return 4 + math.ceil(max(bfont.measure(x) for x in texts) / zero)
+        w_audio = chars(t("Silenciar audio"), t("Activar audio"))
+        w_mic = chars(t("Silenciar micrófono"), t("Activar micrófono"))
+        self.btn_mute_audio = ttk.Button(mutes, width=w_audio,
+                                         command=lambda: self.mute_audio.set(not self.mute_audio.get()))
         self.btn_mute_audio.pack(side="left", padx=(0, 4))
-        self.btn_mute_mic = ttk.Button(mutes, width=22, command=lambda: self.mute_mic.set(not self.mute_mic.get()))
+        self.btn_mute_mic = ttk.Button(mutes, width=w_mic, command=lambda: self.mute_mic.set(not self.mute_mic.get()))
         self.btn_mute_mic.pack(side="left")
+        ttk.Button(mutes, text="⏻ " + t("Apagar el control"), command=self.power_off_now).pack(side="left", padx=(4, 0))
         for var in (self.mute_audio, self.mute_mic):
             var.trace_add("write", lambda *_: self.refresh_mutes())
         tabs = ttk.Notebook(main)
@@ -718,7 +730,8 @@ class SettingsWindow:
         ttk.Label(pw, text=t("«Sin uso» = no suena nada, no se habla por el micrófono y no se tocan botones ni sticks.\n"
                              "Para volver a encenderlo, pulsa el botón PS."), foreground=C["hint"]).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(4, 6))
-        ttk.Button(pw, text=t("Apagar el control ahora"), command=self.power_off_now).grid(row=2, column=0, sticky="w")
+        ttk.Label(pw, text=t("Para apagarlo ahora, usa «Apagar el control» arriba a la derecha."),
+                  foreground=C["hint"]).grid(row=2, column=0, columnspan=3, sticky="w")
         self.idle_on.trace_add("write", lambda *_: self.idle_box.config(
             state="readonly" if self.idle_on.get() else "disabled"))
         self.idle_box.config(state="readonly" if self.idle_on.get() else "disabled")

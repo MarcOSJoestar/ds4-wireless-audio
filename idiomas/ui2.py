@@ -74,11 +74,6 @@ T = {
         "Aby go ponownie włączyć, naciśnij przycisk PS.",
         "“Kullanılmıyor” = ses çalmıyor, mikrofona konuşulmuyor ve düğmelere ya da çubuklara dokunulmuyor.\n"
         "Tekrar açmak için PS düğmesine basın."),
-    "Apagar el control ahora": (
-        "Turn off the controller now", "Desligar o controle agora", "Éteindre la manette maintenant",
-        "Controller jetzt ausschalten", "Spegni il controller ora", "今すぐコントローラーの電源を切る", "立即关闭手柄",
-        "지금 컨트롤러 끄기", "Выключить геймпад сейчас", "ปิดจอยตอนนี้", "Stäng av handkontrollen nu",
-        "Wyłącz kontroler teraz", "Kumandayı şimdi kapat"),
     "Nivel:": ("Level:", "Nível:", "Niveau :", "Pegel:", "Livello:", "レベル：", "音量：", "레벨:", "Уровень:", "ระดับ:",
                "Nivå:", "Poziom:", "Seviye:"),
     "La grabación (máx. 1 minuto) se escucha por la salida de Windows: con la app\nabierta, eso es el control.": (

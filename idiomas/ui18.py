@@ -66,4 +66,18 @@ T = {
         "bardziej obciążać sprzęt światła. Używasz na własne ryzyko.",
         "Işık efektleri kumandayı daha çok çalıştırır: daha fazla pil harcayabilir, seste kesintiye yol açabilir ve "
         "ışık donanımını daha çok zorlayabilir. Kullanım sorumluluğu size aittir."),
+    "Para apagarlo ahora, usa «Apagar el control» arriba a la derecha.": (
+        "To turn it off now, use “Turn off the controller” at the top right.",
+        "Para desligar agora, use «Desligar o controle» no canto superior direito.",
+        "Pour l’éteindre maintenant, utilisez « Éteindre la manette » en haut à droite.",
+        "Zum sofortigen Ausschalten oben rechts „Controller ausschalten“ verwenden.",
+        "Per spegnerlo subito, usa «Spegni il controller» in alto a destra.",
+        "今すぐ電源を切るには、右上の「コントローラーの電源を切る」を使います。",
+        "要立即关闭，请使用右上角的“关闭手柄”。",
+        "지금 끄려면 오른쪽 위의 «컨트롤러 끄기»를 사용하세요.",
+        "Чтобы выключить сейчас, нажмите «Выключить геймпад» вверху справа.",
+        "หากต้องการปิดตอนนี้ ใช้ «ปิดจอย» ที่มุมขวาบน",
+        "Stäng av den nu med ”Stäng av handkontrollen” uppe till höger.",
+        "Aby wyłączyć teraz, użyj „Wyłącz kontroler” w prawym górnym rogu.",
+        "Şimdi kapatmak için sağ üstteki «Kumandayı kapat» düğmesini kullanın."),
 }

@@ -77,6 +77,7 @@ class Supervisor:
         self.icon = None
         self.status = t("Esperando el DS4...")
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
+        self.on_cable = True        # la salida de Windows es el cable (False = devuelta al PC, sin control)
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
         self.audio_kind = None      # "parlante" / "audifonos" ya avisado
         self.detected_at = 0.0      # recién conectado: falta el aviso
@@ -252,13 +253,40 @@ class Supervisor:
                 self.off_until_gone = 0.0     # ya se fue (o pasó el plazo): al volver a encenderlo, arrancar
                 if not present:
                     self.set_state(False, t("Control apagado.") + " " + t("Pulsa PS para encenderlo."))
+            if self.on_cable and self.proc is None and (not present or self.off_until_gone):
+                self.output_to_pc()               # control apagado o desconectado: el sonido vuelve al PC
             if self.proc is None and backoff <= 0 and present and not self.off_until_gone:
+                if not self.on_cable:
+                    self.output_to_controller()
                 cfg_mtime = ds4_config.mtime()   # el envío arranca ya con la configuración actual
                 self.start_stream()
             backoff -= POLL_SECONDS
             self.stop.wait(POLL_SECONDS)
         self.stop_stream()
         log("DS4 Wireless Audio cerrado")
+
+    def output_to_pc(self):
+        """Sin control: Windows vuelve a la salida de antes (y los programas que sonaban por el cable, con ella)."""
+        self.on_cable = False
+        prev_id = restore_output()
+        if prev_id and ds4_config.load().get("mover_audio_apps", True):
+            def move_back():
+                try:
+                    import audio_apps
+                    import audio_default as ad
+                    cable = ad.find_cable_output()
+                    if cable:
+                        audio_apps.move_apps(cable[0], prev_id, log=log)
+                except Exception as exc:  # noqa: BLE001 - es una ayuda
+                    log(f"No se pudo devolver el audio de los programas: {exc!r}")
+            threading.Thread(target=move_back, daemon=True).start()
+
+    def output_to_controller(self):
+        """El control volvió: el cable otra vez como salida de Windows."""
+        switched = switch_to_cable()
+        self.on_cable = switched is not False
+        if switched:
+            threading.Thread(target=move_open_apps, args=(self, switched), daemon=True).start()
 
     # Menú
     def restart(self, icon, item):
@@ -316,7 +344,7 @@ def close_settings_window():
 PREV_OUTPUT = os.path.join(LOG_DIR, "salida_anterior.json")
 
 
-def switch_to_cable():
+def switch_to_cable(change=True):
     """Guardar la salida actual de Windows y poner el cable virtual como predeterminado.
     Devuelve (id anterior, nombre anterior, id del cable) si cambió la salida, False si falta VB-Cable."""
     import json
@@ -331,6 +359,8 @@ def switch_to_cable():
         if not cable:
             log("No encontré VB-Cable; no cambio la salida de Windows")
             return False
+        if not change:
+            return None                        # solo revisar que VB-Cable esté (sin cambiar la salida)
         cur_id, cur_name = ad.current_output()
         if not ad.is_cable(cur_name, cur_id):   # si ya era el cable (cierre anterior abrupto), conservar lo guardado
             os.makedirs(LOG_DIR, exist_ok=True)
@@ -371,7 +401,8 @@ def move_open_apps(sup, switched):
 
 
 def restore_output():
-    """Volver a la salida que había antes de abrir el programa (si sigue puesto el cable)."""
+    """Volver a la salida que había antes de abrir el programa (si sigue puesto el cable).
+    Devuelve el id de la salida puesta, o None si no cambió nada."""
     import json
     import audio_default as ad
     try:
@@ -391,6 +422,7 @@ def restore_output():
             prev = {"id": real[0][0], "nombre": real[0][1]}
         if ad.set_default_output(prev["id"]):
             log(f"Salida de Windows restaurada: {prev['nombre']}")
+            return prev["id"]
     except Exception as exc:  # noqa: BLE001
         log(f"No se pudo restaurar la salida de Windows: {exc!r}")
 
@@ -432,7 +464,8 @@ def main():
         if STARTUP_ARG not in sys.argv:
             subprocess.Popen(app_command("settings"), cwd=HERE)
         return
-    switched = switch_to_cable()
+    present = bool(find_ds4_path())
+    switched = switch_to_cable(change=present)      # sin control todavía: el sonido sigue en el PC
     if switched is False:
         # Sin VB-Cable no hay de dónde tomar el audio de Windows: avisar y no quedar a medias.
         ctypes.windll.user32.MessageBoxW(
@@ -441,6 +474,7 @@ def main():
               "DS4 Wireless Audio."), "DS4 Wireless Audio", 0x30)
         return
     sup = Supervisor()
+    sup.on_cable = present
     threading.Thread(target=move_open_apps, args=(sup, switched), daemon=True).start()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),

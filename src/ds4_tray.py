@@ -81,6 +81,7 @@ class Supervisor:
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
         self.on_cable = True        # la salida de Windows es el cable (False = devuelta al PC, sin control)
         self.mic_route = False      # con on_cable: modo micrófono en Windows (ds4_routing) en vez del cable
+        self.mic_failed = False     # se pidió el modo micrófono pero no se pudo: no reintentar a cada vuelta
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
         self.audio_kind = None      # "parlante" / "audifonos" ya avisado
         self.detected_at = 0.0      # recién conectado: falta el aviso
@@ -276,7 +277,7 @@ class Supervisor:
         import ds4_routing
         try:
             wanted = ds4_routing.wanted(ds4_config.load())
-            if wanted != self.mic_route:
+            if wanted != (self.mic_route or self.mic_failed):
                 log("Micrófono del control en Windows: " + ("activado" if wanted else "desactivado"))
                 self.output_to_pc()
                 self.output_to_controller()
@@ -328,10 +329,13 @@ class Supervisor:
     def output_to_controller(self):
         """El control volvió: el cable otra vez como salida de Windows (o, con el micrófono en Windows, la salida
         real silenciada y el cable como micrófono)."""
-        if ds4_routing_wanted():
-            if self.route_mic():
-                self.on_cable = self.mic_route = True
-                return
+        wanted = ds4_routing_wanted()
+        if wanted and self.route_mic():
+            self.on_cable = self.mic_route = True
+            self.mic_failed = False
+            return
+        self.mic_failed = wanted
+        if wanted:
             log("No se pudo usar el micrófono en Windows: sigo con el modo normal")
         self.mic_route = False
         switched = switch_to_cable()

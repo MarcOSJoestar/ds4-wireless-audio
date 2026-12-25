@@ -16,3 +16,6 @@ instalador v*/
 
 # Fecha de la versión, la escribe crear_instalador.ps1
 _build_info.py
+
+# Configuraciones guardadas por el usuario (.sds4): pueden tener rutas personales
+*.sds4

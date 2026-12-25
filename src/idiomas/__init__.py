@@ -1,7 +1,7 @@
 """Traducciones de DS4 Wireless Audio.
 
 Cada fila: "texto en español": (en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr).
-Para revisar que no falte nada: python idiomas/extraer.py revisar
+Para revisar que no falte nada: python src/idiomas/extraer.py revisar
 """
 from idiomas.ui1 import T as _T1
 from idiomas.ui2 import T as _T2

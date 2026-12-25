@@ -7,12 +7,13 @@ import os
 import sys
 
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+IMG = os.path.join(HERE, "imagenes")   # src/imagenes (en el exe, la misma carpeta dentro del paquete)
 _cache = {}
 
 
 def _source(name):
     from PIL import Image
-    im = Image.open(os.path.join(HERE, name)).convert("RGBA")
+    im = Image.open(os.path.join(IMG, name)).convert("RGBA")
     box = im.getchannel("A").getbbox()
     return im.crop(box) if box else im, box
 
@@ -51,7 +52,7 @@ def photo(name, width):
 
 # Ícono de la app (pixel art de 32×32): se agranda sin suavizar, para que los píxeles sigan nítidos.
 APP_ICON = "iconoDS4wireless.png"
-APP_ICON_PATH = os.path.join(HERE, APP_ICON)
+APP_ICON_PATH = os.path.join(IMG, APP_ICON)
 
 
 def app_icon(size=64, waiting=False):

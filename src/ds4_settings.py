@@ -1526,7 +1526,7 @@ class SettingsWindow:
             ttk.Button(left, text="💙 " + t("Donar con PayPal"),
                        command=lambda: webbrowser.open(v.DONATE_URL)).pack(anchor="w", pady=(6, 0))
             try:
-                qr = tk.PhotoImage(file=os.path.join(ds4_images.HERE, v.DONATE_QR))
+                qr = tk.PhotoImage(file=os.path.join(ds4_images.IMG, v.DONATE_QR))
             except (tk.TclError, OSError):
                 qr = None
             if qr:

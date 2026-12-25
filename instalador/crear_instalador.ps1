@@ -7,9 +7,11 @@ param([string]$Salida = 'instalador_salida', [switch]$Prueba)
 # e Inno Setup 6 (winget install JRSoftware.InnoSetup).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+$src = Join-Path $root 'src'          # código de la app
+$img = Join-Path $src 'imagenes'
 $out = Join-Path $root $Salida
 $build = Join-Path $out 'build'
-Set-Location $root
+Set-Location $src
 
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
           "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -22,12 +24,12 @@ Write-Host "ffmpeg: $ffmpeg"
 New-Item -ItemType Directory -Force $build | Out-Null
 $ico = Join-Path $build 'ds4.ico'
 # Ícono del .exe y los accesos directos: el pixel art (32×32) agrandado sin suavizar.
-python -c "import sys; from PIL import Image; im = Image.open(sys.argv[2]).convert('RGBA'); big = im.resize((256, 256), Image.NEAREST); big.save(sys.argv[1], sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])" $ico (Join-Path $root 'iconoDS4wireless.png')
+python -c "import sys; from PIL import Image; im = Image.open(sys.argv[2]).convert('RGBA'); big = im.resize((256, 256), Image.NEAREST); big.save(sys.argv[1], sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])" $ico (Join-Path $img 'iconoDS4wireless.png')
 
 # Fecha de la última modificación para «Acerca de» (en el exe no hay git): la del último commit.
 $fecha = git log -1 --format=%cs
 if (-not $fecha) { $fecha = Get-Date -Format 'yyyy-MM-dd' }
-[IO.File]::WriteAllText((Join-Path $root '_build_info.py'), "DATE = `"$fecha`"`n")
+[IO.File]::WriteAllText((Join-Path $src '_build_info.py'), "DATE = `"$fecha`"`n")
 Write-Host "Fecha de la versión: $fecha"
 
 # Nombre y versión dentro del .exe (Windows los muestra en avisos, Administrador de tareas y Propiedades).
@@ -52,8 +54,8 @@ VSVersionInfo(
 python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --icon $ico --version-file $verFile `
     --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas --collect-all vgamepad `
     --add-binary "$ffmpeg;." `
-    --add-data "$(Join-Path $root 'ds4.png');." --add-data "$(Join-Path $root 'xbox.png');." `
-    --add-data "$(Join-Path $root 'donar_qr.png');." --add-data "$(Join-Path $root 'iconoDS4wireless.png');." `
+    --add-data "$(Join-Path $img 'ds4.png');imagenes" --add-data "$(Join-Path $img 'xbox.png');imagenes" `
+    --add-data "$(Join-Path $img 'donar_qr.png');imagenes" --add-data "$(Join-Path $img 'iconoDS4wireless.png');imagenes" `
     --distpath (Join-Path $build 'dist') --workpath (Join-Path $build 'work') --specpath $build `
     ds4_app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló" }
@@ -63,7 +65,7 @@ $dist = Join-Path $build 'dist\DS4WirelessAudio'
 $iss = Join-Path $PSScriptRoot 'DS4WirelessAudio.iss'
 # Imágenes del asistente con el ícono (pixel art agrandado sin suavizar): grande a la izquierda, chica arriba.
 $imgG = Join-Path $build 'asistente_grande.bmp'; $imgC = Join-Path $build 'asistente_chica.bmp'
-python -c "import sys; from PIL import Image; ic = Image.open(sys.argv[1]).convert('RGBA'); g = Image.new('RGB', (164, 314), (0, 0, 0)); big = ic.resize((128, 128), Image.NEAREST); g.paste(big, (18, 93), big); g.save(sys.argv[2]); c = Image.new('RGB', (64, 64), (255, 255, 255)); s = ic.resize((64, 64), Image.NEAREST); c.paste(s, (0, 0), s); c.save(sys.argv[3])" (Join-Path $root 'iconoDS4wireless.png') $imgG $imgC
+python -c "import sys; from PIL import Image; ic = Image.open(sys.argv[1]).convert('RGBA'); g = Image.new('RGB', (164, 314), (0, 0, 0)); big = ic.resize((128, 128), Image.NEAREST); g.paste(big, (18, 93), big); g.save(sys.argv[2]); c = Image.new('RGB', (64, 64), (255, 255, 255)); s = ic.resize((64, 64), Image.NEAREST); c.paste(s, (0, 0), s); c.save(sys.argv[3])" (Join-Path $img 'iconoDS4wireless.png') $imgG $imgC
 $isccArgs = @("/DAppVer=$ver", "/DDist=$dist", "/DIcono=$ico", "/DImagenGrande=$imgG", "/DImagenChica=$imgC", "/O$out", '/Q')
 & $iscc @isccArgs $iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }

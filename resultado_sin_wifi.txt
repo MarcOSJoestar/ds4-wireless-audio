@@ -1,8 +1,0 @@
-Estado Wi-Fi durante la prueba: Disconnected
-Thu Dec 17 23:19:11 2026
-
-Reproduciendo en el DS4... (Ctrl+C para detener)
-WriteFile: promedio 0.3 ms, máximo 20.3 ms
-Intervalo entre envíos: máximo 20.4 ms; 8 envíos atrasados (>12 ms)
-Ritmo: 30.072 s de audio enviados en 30.025 s reales (+0.16 %)
-Fin: 3760 reportes (30.1 s), huecos rellenados=10, tramas descartadas=0

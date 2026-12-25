@@ -96,11 +96,10 @@ La configuración se guarda en `%LOCALAPPDATA%\DS4Audio\config.json`.
    winget install Gyan.FFmpeg
    ```
 4. **VB-Cable** (dispositivo de audio virtual, gratis y firmado): descargar el *Driver Pack* desde vb-audio.com, descomprimir y ejecutar `VBCABLE_Setup_x64.exe` como administrador. En esta PC se instaló `VBCABLE_Driver_Pack46.zip`.
-5. Crear un acceso directo a:
+5. Abrir la app con doble clic en `iniciar.bat`, o crear un acceso directo a:
    ```
-   pythonw.exe "<carpeta del proyecto>\ds4_tray.py"
+   pythonw.exe "<carpeta del proyecto>\src\ds4_tray.py"
    ```
-   con "Iniciar en" = carpeta del proyecto.
 6. Opcional: renombrar "CABLE Input" a **"Altavoz DS4 Wireless"** en Configuración → Sistema → Sonido. El programa lo sigue encontrando porque busca "(VB-Audio Virtual Cable)".
 
 ---
@@ -126,6 +125,16 @@ DS4: parlante (mono) o jack de audífonos (dual)
 
 ### Archivos
 
+| Carpeta | Qué tiene |
+|---|---|
+| `src/` | El código de la app (tabla de abajo). |
+| `src/imagenes/` | Fotos de los controles, ícono y código QR de donación. |
+| `src/idiomas/` | Traducciones a 13 idiomas. Para ver si falta alguna: `python src/idiomas/extraer.py`. |
+| `instalador/` | Asistente de instalación (Inno Setup) y el script que lo arma. |
+| `docs/` | Documento con el paso a paso de cómo se hizo, con gráficos. |
+
+Dentro de `src/`:
+
 | Archivo | Para qué sirve |
 |---|---|
 | `ds4_tray.py` | **Programa principal.** Ícono en la bandeja; detecta el DS4, lanza el envío, cambia y restaura la salida de Windows, sale limpio. |
@@ -137,20 +146,15 @@ DS4: parlante (mono) o jack de audífonos (dual)
 | `sbc_repack.py` | Convierte tramas SBC mono a canal dual, bit a bit, sin recodificar. |
 | `sbc_tone.py` | Generador de tramas SBC (silencio y tono) y asignación de bits SBC. |
 | `tone_test.py` | Primera prueba de sonido (pitido) y helpers del reporte de control y CRC. |
-| `full_mode_ds4.py` | Activa el modo completo del DS4 y registra los reportes de entrada. |
-| `medir_cortes.py` | **Medidor objetivo de cortes:** graba el parlante del DS4 con el micrófono de la notebook y cuenta los huecos. Guarda los WAV en `grabaciones/`. |
-| `prueba_sin_wifi.py/.bat` | Prueba con el Wi-Fi apagado (la corre el usuario, sin Claude). |
-| `*.wav` | Audios de prueba (acordes y melodías). |
 
 ### Uso por línea de comandos (pruebas)
 
 ```
-python ds4_audio.py --cable --auto            # como lo usa la bandeja
-python ds4_audio.py --cable                   # parlante, configuración por defecto
-python ds4_audio.py --file cancion.mp3        # un archivo
-python ds4_audio.py --demo                    # escala de prueba
-python ds4_audio.py --cable --dual --bitpool 25 --report 14 --headset   # audífonos, como la PS4
-python medir_cortes.py 30 "a=" "b=--bitpool 18"   # comparar configuraciones con el micrófono
+python src\ds4_audio.py --cable --auto            # como lo usa la bandeja
+python src\ds4_audio.py --cable                   # parlante, configuración por defecto
+python src\ds4_audio.py --file cancion.mp3        # un archivo
+python src\ds4_audio.py --demo                    # escala de prueba
+python src\ds4_audio.py --cable --dual --bitpool 25 --report 14 --headset   # audífonos, como la PS4
 ```
 
 Opciones útiles: `--vol`, `--hp-vol`, `--gain`, `--rgb`, `--poll`, `--lead-ms`, `--bitpool`, `--report`, `--dual`, `--seconds`.
@@ -202,7 +206,7 @@ Fuentes base: [SensePost – Dual-Pod-Shock](https://sensepost.com/blog/2020/dua
 - Para que el control mande reportes 0x11 completos hay que leer antes el *feature report* **0x02**. Al conectarse arranca en modo básico (0x01).
 - Los reportes de entrada traen una marca de tiempo del reloj del control. Medida contra la PC, la diferencia es de +23 ppm, insignificante.
 
-### Micrófono de los audífonos (descubierto con `mic_probe.py`, implementado en `ds4_mic.py`)
+### Micrófono de los audífonos (descubierto con un script de prueba, `mic_probe.py`, que quedó en el historial de git; implementado en `ds4_mic.py`)
 - **Encenderlo:** reporte de control 0x11 con el **byte 2 = 0xA1** (en vez de 0xA0) y la ganancia del micrófono en el **byte 23** (0x00–0x40). Hay que **repetirlo cada ~0,5 s**. Los reportes de audio que enviamos también deben llevar 0xA1 en el byte 2; con 0xA0 el control deja de mandar el micrófono.
 - **Lo que manda el control:** reportes de entrada **0x13–0x15** (~113/s), que reemplazan casi por completo a los 0x11.
   - **Byte 1, bit 7:** el reporte trae el estado del control (bytes 3–73, como en el 0x11). El byte de estado sigue siendo el 32.
@@ -240,7 +244,7 @@ Pruebas finales con YouTube y música:
 
 ### Lecciones de medición
 - El oído engaña cuando hay pocos cortes, y el enlace varía mucho de una pasada a otra: la misma configuración dio 14 y 44 cortes en dos mediciones. Hay que **comparar alternando varias rondas**.
-- `medir_cortes.py` mide de forma objetiva con el micrófono de la notebook. El indicador "contraste" compara la melodía contra 1 s de silencio previo; si baja de 15 dB, la medición no sirve. Una primera versión del indicador estaba mal hecha y descartaba mediciones buenas; ya está corregida.
+- `medir_cortes.py` (ya no está en el repositorio; queda en el historial de git) medía de forma objetiva con el micrófono de la notebook. El indicador "contraste" compara la melodía contra 1 s de silencio previo; si baja de 15 dB, la medición no sirve. Una primera versión del indicador estaba mal hecha y descartaba mediciones buenas; ya está corregida.
 - Una tabla con todo en 0 cortes y 0,0 dB de contraste significa que **no se grabó nada**, no que no haya cortes.
 
 ---

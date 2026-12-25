@@ -1,6 +1,6 @@
 """Revisa las traducciones: que estén todos los textos del código, en los 13 idiomas y con los mismos {marcadores}.
 
-    python idiomas/extraer.py           -> lista de textos a traducir y qué falta
+    python src/idiomas/extraer.py       -> lista de textos a traducir y qué falta
 """
 import ast
 import os

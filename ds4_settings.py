@@ -2398,6 +2398,14 @@ def main():
     except (AttributeError, OSError):
         pass
     root = tk.Tk()
+    try:      # ícono de la ventana y de la barra de tareas
+        import ds4_images
+        from PIL import ImageTk
+        icons = [ImageTk.PhotoImage(ds4_images.app_icon(s)) for s in (64, 32)]
+        root.iconphoto(True, *icons)
+        root._app_icons = icons            # que no se borren
+    except Exception:  # noqa: BLE001 - sin ícono propio, el de siempre
+        pass
     SettingsWindow(root)
     try:
         root.update_idletasks()

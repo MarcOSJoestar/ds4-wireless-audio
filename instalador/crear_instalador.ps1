@@ -16,7 +16,8 @@ Write-Host "ffmpeg: $ffmpeg"
 
 New-Item -ItemType Directory -Force $build | Out-Null
 $ico = Join-Path $build 'ds4.ico'
-python -c "import sys; from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle((16, 64, 240, 192), radius=56, fill=(30, 170, 80, 255)); d.ellipse((56, 104, 96, 144), fill=(255, 255, 255, 230)); d.ellipse((160, 104, 200, 144), fill=(255, 255, 255, 230)); img.save(sys.argv[1], sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])" $ico
+# Ícono del .exe y los accesos directos: el pixel art (32×32) agrandado sin suavizar.
+python -c "import sys; from PIL import Image; im = Image.open(sys.argv[2]).convert('RGBA'); big = im.resize((256, 256), Image.NEAREST); big.save(sys.argv[1], sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])" $ico (Join-Path $root 'iconoDS4wireless.png')
 
 # Fecha de la última modificación para «Acerca de» (en el exe no hay git): la del último commit.
 $fecha = git log -1 --format=%cs
@@ -47,7 +48,7 @@ python -m PyInstaller --noconfirm --clean --windowed --name DS4WirelessAudio --i
     --collect-all soundcard --hidden-import pystray._win32 --collect-submodules idiomas --collect-all vgamepad `
     --add-binary "$ffmpeg;." `
     --add-data "$(Join-Path $root 'ds4.png');." --add-data "$(Join-Path $root 'xbox.png');." `
-    --add-data "$(Join-Path $root 'donar_qr.png');." `
+    --add-data "$(Join-Path $root 'donar_qr.png');." --add-data "$(Join-Path $root 'iconoDS4wireless.png');." `
     --distpath (Join-Path $build 'dist') --workpath (Join-Path $build 'work') --specpath $build `
     ds4_app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló" }

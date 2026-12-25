@@ -47,3 +47,21 @@ def photo(name, width):
     except (ImportError, OSError):
         _cache[key] = None
     return _cache[key]
+
+
+# Ícono de la app (pixel art de 32×32): se agranda sin suavizar, para que los píxeles sigan nítidos.
+APP_ICON = "iconoDS4wireless.png"
+APP_ICON_PATH = os.path.join(HERE, APP_ICON)
+
+
+def app_icon(size=64, waiting=False):
+    """Imagen PIL del ícono; con waiting=True, en grises (esperando el control). None si falta."""
+    try:
+        from PIL import Image, ImageOps
+        im = Image.open(APP_ICON_PATH).convert("RGBA")
+    except (ImportError, OSError):
+        return None
+    if waiting:
+        gray = ImageOps.grayscale(im).point(lambda v: round(v * 0.6))   # apagado: gris y más oscuro
+        im = Image.merge("RGBA", (gray, gray, gray, im.getchannel("A")))
+    return im.resize((size, size), Image.NEAREST)

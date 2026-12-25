@@ -16,6 +16,7 @@ import pystray
 from PIL import Image, ImageDraw
 
 import ds4_config
+import ds4_images
 from ds4_i18n import t
 from probe_ds4 import find_ds4_path
 
@@ -58,8 +59,9 @@ def make_icon(color):
     return img
 
 
-ICON_WAIT = make_icon((120, 120, 120, 255))
-ICON_ON = make_icon((30, 170, 80, 255))
+# Ícono propio (pixel art): a color enviando audio, en grises esperando el control. Si falta, el dibujado.
+ICON_WAIT = ds4_images.app_icon(64, waiting=True) or make_icon((120, 120, 120, 255))
+ICON_ON = ds4_images.app_icon(64) or make_icon((30, 170, 80, 255))
 
 
 def log(msg):
@@ -465,6 +467,8 @@ def app_identity():
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{APP_ID}") as k:
             winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "DS4 Wireless Audio")
+            if os.path.exists(ds4_images.APP_ICON_PATH):          # ícono en los avisos
+                winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, ds4_images.APP_ICON_PATH)
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     except Exception as exc:  # noqa: BLE001 - solo cambia el título del aviso
         log(f"No se pudo poner el nombre de la app en los avisos: {exc!r}")

@@ -49,6 +49,7 @@ DEFAULTS = {
     "color_parlante": "00C000",
     "color_audifonos": "C000FF",
     "brillo": 25,                # % (0 = luz apagada)
+    "luz_patron": "fijo",        # efecto de la luz (LIGHT_PATTERNS)
     "entrada": "CABLE Output",
     "ganancia_mic": 50,          # % de la ganancia máxima del micrófono del DS4 (100 % satura la voz)
     "silenciar_audio": False,    # volumen del parlante y audífonos a 0 (en el control)
@@ -322,6 +323,25 @@ def mtime():
         return os.path.getmtime(CONFIG_PATH)
     except OSError:
         return 0.0
+
+
+# Efectos de la luz. Los parpadeos los hace el mismo control (bytes 11 y 12 del reporte 0x11, en ~10 ms);
+# respiración y arcoíris los anima el envío de audio (un reporte de control cada 0,1 s).
+LIGHT_PATTERNS = {"fijo": "Fija (recomendado)", "respirar": "Respiración (sube y baja suave)",
+                  "lento": "Parpadeo lento", "rapido": "Parpadeo rápido", "arcoiris": "Arcoíris"}
+LIGHT_FLASH = {"lento": (60, 60), "rapido": (12, 12)}     # (encendida, apagada) en unidades de ~10 ms
+LIGHT_ANIMATED = ("respirar", "arcoiris")
+
+
+def light_frame(cfg, base_rgb, t):
+    """Color de la luz en el instante t (segundos) para los efectos animados."""
+    import colorsys
+    import math
+    if cfg.get("luz_patron") == "arcoiris":
+        r, g, b = colorsys.hsv_to_rgb((t / 6.0) % 1.0, 1.0, max(0, min(100, cfg["brillo"])) / 100)
+        return bytes(round(c * 255) for c in (r, g, b))
+    k = 0.12 + 0.88 * (0.5 - 0.5 * math.cos(2 * math.pi * t / 3.0))     # respiración: un ciclo cada 3 s
+    return bytes(round(c * k) for c in base_rgb)
 
 
 def light_rgb(hex_color, brightness):

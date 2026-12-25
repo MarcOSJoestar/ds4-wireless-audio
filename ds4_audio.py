@@ -437,6 +437,13 @@ def main():
     vol_target = [max(0, min(79, args.hp_vol)), max(0, min(79, args.vol))]
     ctrl[21] = ctrl[22] = ctrl[24] = 0
     ctrl[1] = 0xC0 | args.poll        # bits bajos: intervalo de reportes de entrada en ms (0 = máximo, ~665/s)
+    ctrl[3] |= 0x04                   # también manda el parpadeo de la luz (11 y 12; 0 y 0 = fija)
+
+    def set_flash(cfg, low=False):
+        on_off = (0, 0) if low else ds4_config.LIGHT_FLASH.get(cfg.get("luz_patron"), (0, 0))
+        ctrl[11], ctrl[12] = on_off
+    if args.auto:
+        set_flash(live_cfg)
     send(ctrl)
 
     gain_ref = [args.gain]          # se puede cambiar en vivo desde la configuración
@@ -464,7 +471,7 @@ def main():
     write_times, send_marks = [], []
     next_cfg_check = 0.0
     mic = MicLink(paths[0], activity)
-    next_mic_check = next_keepalive = 0.0
+    next_mic_check = next_keepalive = next_light_frame = 0.0
     # Órdenes de la ventana (vibración): UDP local, sin bloquear el bucle.
     import socket
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -511,6 +518,7 @@ def main():
                         break
                     # Cambios en vivo: volumen, luz y ganancia, sin cortar el audio.
                     ctrl[8:11] = light(new)
+                    set_flash(new, low_batt)
                     vol_target = [ds4_config.headphone_volume(new),
                                   0 if ds4_multi.mirror_mode(new) else ds4_config.speaker_volume(new)]
                     ctrl[21] = ctrl[22] = min(ctrl[21], vol_target[0])
@@ -564,6 +572,7 @@ def main():
                     low_batt = low
                     print("Batería baja: luz roja" if low else "Batería bien: luz normal")
                     ctrl[8:11] = light(live_cfg)
+                    set_flash(live_cfg, low_batt)
                     send(ctrl)
             if idle["on"] and time.monotonic() - activity[0] > idle["min"] * 60:
                 print(f"Sin uso durante {idle['min']:g} min: apagando el control")
@@ -622,6 +631,11 @@ def main():
                 send(ctrl)
             if mic.on and now >= next_keepalive:
                 next_keepalive = now + 0.5      # sin esto el control deja de mandar el micrófono
+                send(ctrl)
+            if (args.auto and not low_batt and now >= next_light_frame
+                    and live_cfg.get("luz_patron") in ds4_config.LIGHT_ANIMATED):
+                next_light_frame = now + 0.1    # efecto animado: 10 cambios de color por segundo
+                ctrl[8:11] = ds4_config.light_frame(live_cfg, light(live_cfg), now)
                 send(ctrl)
             if args.loopback:
                 # Colchón adaptativo: no empezar a vaciar la cola hasta tener `prebuffer` tramas,

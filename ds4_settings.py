@@ -650,6 +650,14 @@ class SettingsWindow:
                       "audífonos. Con la batería baja se pone roja.")
         self.spk_color = self.color(light, 1, t("Con el parlante:"), self.cfg["color_parlante"], tip=color_tip)
         self.hp_color = self.color(light, 2, t("Con los audífonos:"), self.cfg["color_audifonos"], tip=color_tip)
+        self.light_fx = self.combo(light, 3, t("Efecto:"), conf.LIGHT_PATTERNS, self.cfg["luz_patron"],
+                                   tip=t("Cómo se enciende la luz: fija, respirando, parpadeando o cambiando de "
+                                         "color. Con la batería baja vuelve a rojo fijo."))
+        self.light_fx.box.config(width=30)
+        self.fx_warn = ttk.Label(light, text="", foreground=C["warn"], wraplength=560)
+        self.fx_warn.grid(row=4, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        self.light_fx.trace_add("write", lambda *_: self.show_fx_warning())
+        self.show_fx_warning()
 
         gen = ttk.LabelFrame(tab_gen, text=t("General"), padding=(10, 6))
         gen.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
@@ -904,7 +912,7 @@ class SettingsWindow:
         self.original = dict(self.cfg)
         self._pending = None
         for var in (self.mode, self.bt_quality, self.spk_preset, self.hp_preset, self.spk_vol, self.hp_vol, self.spk_color,
-                    self.hp_color, self.gain, self.bright, self.input, self.mic_gain, self.idle_on, self.idle_min,
+                    self.hp_color, self.gain, self.bright, self.light_fx, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
                     self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on, self.mx_on, self.mx_mode,
                     self.mx_color):
@@ -1731,6 +1739,7 @@ class SettingsWindow:
             "color_parlante": self.spk_color.get(),
             "color_audifonos": self.hp_color.get(),
             "brillo": int(self.bright.get()),
+            "luz_patron": self.key_of(self.light_fx),
             "entrada": self.input_value(),
             "ganancia_mic": int(self.mic_gain.get()),
             "apagado_auto": bool(self.idle_on.get()),
@@ -1901,6 +1910,7 @@ class SettingsWindow:
         self.spk_vol.set(d["volumen_parlante"])
         self.hp_vol.set(d["volumen_audifonos"])
         self.bright.set(d["brillo"])
+        self.light_fx.set(self.light_fx.options.get(d["luz_patron"], self.light_fx.options["fijo"]))
         self.gain.set(round(d["ganancia"] * 100))
         for var, key in ((self.spk_color, "color_parlante"), (self.hp_color, "color_audifonos")):
             var.set(d[key])
@@ -2018,6 +2028,12 @@ class SettingsWindow:
         self.batt2_label.config(text=text + ("  —  " + t("¡Cárgalo pronto!") if low else ""),
                                 foreground=C["error"] if low else C["muted"])
         self.batt2_label.pack(side="left")
+
+    def show_fx_warning(self):
+        fx = self.key_of(self.light_fx) != "fijo"
+        self.fx_warn.config(text=("⚠ " + t("Los efectos de luz le piden más trabajo al control: pueden gastar más "
+                                          "batería, causar cortes en el audio y exigir más al hardware de la luz. "
+                                          "Úsalos bajo tu responsabilidad.")) if fx else "")
 
     def show_two_controllers(self):
         """Se conectó o desconectó un control: activar o bloquear las opciones para 2 controles."""

@@ -45,7 +45,7 @@ def _choices():
             "perfil_audifonos": set(conf.HEADPHONE_PRESETS), "tema": set(ds4_theme.THEMES),
             "tamano_texto": set(ds4_theme.TEXT_SIZES), "idioma": set(ds4_i18n.LANGS),
             "multi_modo": set(ds4_multi.MODES), "apagado_min": set(conf.IDLE_MINUTES),
-            "calidad_multi": set(conf.MULTI_QUALITY),
+            "calidad_multi": set(conf.MULTI_QUALITY), "luz_patron": set(conf.LIGHT_PATTERNS),
             "mouse_stick": set(STICK_CHOICES), "mouse_rueda": set(STICK_CHOICES),
             "overlay_posicion": {"arriba_derecha", "arriba_izquierda", "abajo_derecha", "abajo_izquierda"}}
 

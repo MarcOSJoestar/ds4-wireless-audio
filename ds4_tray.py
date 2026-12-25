@@ -406,6 +406,7 @@ def restore_controller():
             if h == INVALID:
                 continue
             r = control_block(0x40, (0x00, 0x00, 0x20))
+            r[3] |= 0x04                        # y sin parpadeo (11 y 12 en 0), por si había un efecto de luz
             data = with_crc(r)
             k32.WriteFile(h, data, len(data), ctypes.byref(wintypes.DWORD()), None)
             k32.CloseHandle(h)

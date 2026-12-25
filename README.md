@@ -6,6 +6,20 @@ Audio por **Bluetooth** para el control **DualShock 4 (PS4)** en Windows. Hace s
 - PC: notebook con Windows 11 y Bluetooth integrado MediaTek MT7921 (Wi-Fi 6 y Bluetooth en un chip).
 - Estado: **funciona**. Sin cortes medidos en el parlante ni en los audífonos, con cambio automático entre ambos, ícono en la bandeja y ventana de configuración.
 
+## Requisitos
+
+- **Windows 10 u 11 de 64 bits.**
+- **Bluetooth en el PC** (integrado o un adaptador USB).
+- **Un DualShock 4 original de Sony** (v1 CUH-ZCT1 o v2 CUH-ZCT2), conectado por Bluetooth.
+  - Los controles **no originales** (copias) pueden servir para jugar, pero **el audio y el micrófono pueden no funcionar**: suelen no detectar los audífonos o sonar por el parlante. La app avisa cuando un control parece no original.
+- **VB-Cable** (dispositivo de audio virtual, gratis): si falta, el instalador lo descarga de vb-audio.com. Hace falta internet durante la instalación y reiniciar el PC después.
+- **Para el micrófono:** audífonos con micrófono y conector de 3,5 mm de 4 polos (como los de PS4 o de celular), enchufados al control.
+- **Opcional, para la pestaña Xbox:** ViGEmBus. Viene incluido y el instalador pregunta si instalarlo.
+
+## Descargar
+
+El instalador está en [Releases](../../releases): descarga `DS4WirelessAudio_Instalador.zip`, descomprímelo y ejecuta `Instalar.bat`. Las instrucciones están en `LEEME.txt`, dentro del zip. Para usarlo desde el código, ver la sección 2.
+
 ---
 
 ## 1. Uso diario

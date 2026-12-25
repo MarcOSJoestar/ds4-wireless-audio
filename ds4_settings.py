@@ -1430,8 +1430,19 @@ class SettingsWindow:
         ttk.Label(tab, text=t("Hecho por {autor} con la ayuda de Claude, una inteligencia artificial de Anthropic.",
                               autor=v.AUTHOR), wraplength=wrap, font=("Segoe UI", 9, "bold")).grid(
             row=3, column=0, sticky="w", pady=(10, 4))
+        req = ttk.Frame(tab)                 # requisitos: el audio solo funciona bien con DS4 originales
+        req.grid(row=4, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(req, text=t("Requisitos"), font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        for line in (t("Windows 10 u 11 de 64 bits, con Bluetooth."),
+                     t("Un DualShock 4 original de Sony (v1 o v2), conectado por Bluetooth."),
+                     t("VB-Cable (lo instala el instalador si falta)."),
+                     t("Para el micrófono: audífonos con micrófono de 3,5 mm de 4 polos, enchufados al control.")):
+            ttk.Label(req, text="•  " + line, wraplength=wrap).pack(anchor="w", padx=(8, 0))
+        ttk.Label(req, text="⚠ " + t("Solo se da soporte a controles originales: con controles no originales "
+                                     "(copias) el audio y el micrófono pueden no funcionar."),
+                  foreground=C["warn"], wraplength=wrap).pack(anchor="w", pady=(4, 0))
         tip = ttk.Frame(tab)
-        tip.grid(row=4, column=0, sticky="w", pady=(4, 14))
+        tip.grid(row=5, column=0, sticky="w", pady=(10, 14))
         if v.DONATE_URL:                     # donaciones: botón que abre PayPal, y el QR para el celular
             import webbrowser
             import ds4_images
@@ -1453,13 +1464,13 @@ class SettingsWindow:
                 pic.pack(anchor="w", pady=(4, 0))
                 pic.bind("<Button-1>", lambda e: webbrowser.open(v.DONATE_URL))
                 pic.image = qr
-        ttk.Label(tab, text=t("Componentes de terceros:")).grid(row=5, column=0, sticky="w")
+        ttk.Label(tab, text=t("Componentes de terceros:")).grid(row=6, column=0, sticky="w")
         ttk.Label(tab, text="•  VB-Audio Virtual Cable (VB-Audio Software)\n•  FFmpeg (LGPL / GPL)\n"
                             "•  Python, NumPy, soundcard, pystray, Pillow",
-                  foreground=C["muted"], justify="left").grid(row=6, column=0, sticky="w", padx=(8, 0), pady=(2, 14))
+                  foreground=C["muted"], justify="left").grid(row=7, column=0, sticky="w", padx=(8, 0), pady=(2, 14))
         ttk.Label(tab, text=t("DualShock y PlayStation son marcas de Sony Interactive Entertainment. "
                               "Este programa no está afiliado a Sony."),
-                  foreground=C["muted"], wraplength=wrap).grid(row=7, column=0, sticky="w")
+                  foreground=C["muted"], wraplength=wrap).grid(row=8, column=0, sticky="w")
 
     def build_help(self, tab):
         from ds4_help import FAQ

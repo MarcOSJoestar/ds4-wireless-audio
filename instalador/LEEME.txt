@@ -7,8 +7,11 @@ de los audífonos.
 Requisitos
 ----------
 - Windows 10 u 11 de 64 bits, con Bluetooth.
-- Un DualShock 4 original de Sony (v1 o v2).
+- Un DualShock 4 original de Sony (v1 o v2). Los controles no originales (copias) pueden
+  servir para jugar, pero el audio y el micrófono pueden no funcionar.
 - Internet durante la instalación (para descargar VB-Cable si falta).
+- Para el micrófono: audífonos con micrófono de 3,5 mm de 4 polos (como los de PS4 o de
+  celular), enchufados al control.
 
 Instalación
 -----------

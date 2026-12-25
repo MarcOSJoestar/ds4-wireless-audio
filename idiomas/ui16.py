@@ -69,4 +69,71 @@ T = {
         "Можно выбрать, когда подключены 2 геймпада.", "เลือกได้เมื่อเชื่อมต่อจอย 2 ตัว",
         "Kan väljas när 2 handkontroller är anslutna.", "Można wybrać, gdy połączone są 2 kontrolery.",
         "2 kumanda bağlıyken seçilebilir."),
+    "Requisitos": ("Requirements", "Requisitos", "Configuration requise", "Voraussetzungen", "Requisiti", "必要なもの",
+                   "系统要求", "요구 사항", "Требования", "สิ่งที่ต้องมี", "Krav", "Wymagania", "Gereksinimler"),
+    "Windows 10 u 11 de 64 bits, con Bluetooth.": (
+        "64-bit Windows 10 or 11, with Bluetooth.", "Windows 10 ou 11 de 64 bits, com Bluetooth.",
+        "Windows 10 ou 11 64 bits, avec Bluetooth.", "Windows 10 oder 11 (64 Bit) mit Bluetooth.",
+        "Windows 10 o 11 a 64 bit, con Bluetooth.", "Bluetooth 搭載の 64 ビット版 Windows 10 または 11。",
+        "带蓝牙的 64 位 Windows 10 或 11。", "블루투스가 있는 64비트 Windows 10 또는 11.",
+        "64-битная Windows 10 или 11 с Bluetooth.", "Windows 10 หรือ 11 แบบ 64 บิต ที่มีบลูทูธ",
+        "64-bitars Windows 10 eller 11 med Bluetooth.", "64-bitowy Windows 10 lub 11 z Bluetooth.",
+        "Bluetooth'lu 64 bit Windows 10 veya 11."),
+    "Un DualShock 4 original de Sony (v1 o v2), conectado por Bluetooth.": (
+        "A genuine Sony DualShock 4 (v1 or v2), connected via Bluetooth.",
+        "Um DualShock 4 original da Sony (v1 ou v2), conectado por Bluetooth.",
+        "Une DualShock 4 officielle de Sony (v1 ou v2), connectée en Bluetooth.",
+        "Ein originaler DualShock 4 von Sony (v1 oder v2), per Bluetooth verbunden.",
+        "Un DualShock 4 originale Sony (v1 o v2), connesso via Bluetooth.",
+        "Bluetooth で接続したソニー純正の DualShock 4（v1 または v2）。",
+        "通过蓝牙连接的索尼原装 DualShock 4（v1 或 v2）。",
+        "블루투스로 연결한 소니 정품 DualShock 4(v1 또는 v2).",
+        "Оригинальный DualShock 4 от Sony (v1 или v2), подключённый по Bluetooth.",
+        "DualShock 4 ของแท้จาก Sony (v1 หรือ v2) ที่เชื่อมต่อผ่านบลูทูธ",
+        "En äkta DualShock 4 från Sony (v1 eller v2), ansluten via Bluetooth.",
+        "Oryginalny DualShock 4 firmy Sony (v1 lub v2) połączony przez Bluetooth.",
+        "Bluetooth ile bağlı orijinal bir Sony DualShock 4 (v1 veya v2)."),
+    "VB-Cable (lo instala el instalador si falta).": (
+        "VB-Cable (the installer adds it if missing).", "VB-Cable (o instalador instala se faltar).",
+        "VB-Cable (l’installateur l’installe s’il manque).", "VB-Cable (der Installer installiert es, falls es fehlt).",
+        "VB-Cable (lo installa l’installer se manca).", "VB-Cable（ない場合はインストーラーが入れます）。",
+        "VB-Cable（如果没有，安装程序会安装）。", "VB-Cable(없으면 설치 프로그램이 설치합니다).",
+        "VB-Cable (установщик поставит его, если нет).", "VB-Cable (ถ้าไม่มี ตัวติดตั้งจะติดตั้งให้)",
+        "VB-Cable (installationsprogrammet installerar det om det saknas).",
+        "VB-Cable (instalator doda go, jeśli go brakuje).", "VB-Cable (yoksa yükleyici kurar)."),
+    "Para el micrófono: audífonos con micrófono de 3,5 mm de 4 polos, enchufados al control.": (
+        "For the microphone: a headset with a 4-pole 3.5 mm plug, connected to the controller.",
+        "Para o microfone: fone com microfone de 3,5 mm de 4 polos, conectado ao controle.",
+        "Pour le micro : un casque avec micro à prise 3,5 mm 4 pôles, branché sur la manette.",
+        "Für das Mikrofon: ein Headset mit 4-poligem 3,5-mm-Stecker am Controller.",
+        "Per il microfono: cuffie con microfono e jack da 3,5 mm a 4 poli, collegate al controller.",
+        "マイク用: 4 極 3.5 mm プラグのマイク付きヘッドホンをコントローラーに接続。",
+        "麦克风：将带麦克风的 4 极 3.5 毫米耳机插到手柄上。",
+        "마이크용: 4극 3.5mm 마이크 달린 헤드셋을 컨트롤러에 연결.",
+        "Для микрофона: гарнитура с 4-контактным разъёмом 3,5 мм, подключённая к геймпаду.",
+        "สำหรับไมค์: หูฟังที่มีไมค์ แจ็ค 3.5 มม. แบบ 4 ขั้ว เสียบที่จอย",
+        "För mikrofonen: ett headset med 4-polig 3,5 mm-kontakt, anslutet till handkontrollen.",
+        "Do mikrofonu: słuchawki z mikrofonem i 4-pinowym wtykiem 3,5 mm, podłączone do kontrolera.",
+        "Mikrofon için: kumandaya takılı, 4 kutuplu 3,5 mm fişli mikrofonlu kulaklık."),
+    "Solo se da soporte a controles originales: con controles no originales (copias) el audio y el micrófono pueden "
+    "no funcionar.": (
+        "Only genuine controllers are supported: with non-genuine controllers (copies) audio and the microphone may "
+        "not work.",
+        "Só há suporte para controles originais: com controles não originais (cópias) o áudio e o microfone podem não "
+        "funcionar.",
+        "Seules les manettes officielles sont prises en charge : avec des manettes non officielles (copies), le son et "
+        "le micro peuvent ne pas fonctionner.",
+        "Unterstützt werden nur originale Controller: Mit Nachbauten können Ton und Mikrofon ausfallen.",
+        "Sono supportati solo controller originali: con controller non originali (copie) audio e microfono potrebbero "
+        "non funzionare.",
+        "対応しているのは純正コントローラーだけです。純正品ではない（コピー品の）コントローラーでは、音声と"
+        "マイクが動かないことがあります。",
+        "仅支持原装手柄：使用非原装（仿制）手柄时，音频和麦克风可能无法使用。",
+        "정품 컨트롤러만 지원합니다. 정품이 아닌(복제품) 컨트롤러에서는 오디오와 마이크가 작동하지 않을 수 있습니다.",
+        "Поддерживаются только оригинальные геймпады: с неоригинальными (копиями) звук и микрофон могут не работать.",
+        "รองรับเฉพาะจอยของแท้: ถ้าใช้จอยที่ไม่ใช่ของแท้ (ของเลียนแบบ) เสียงและไมค์อาจใช้ไม่ได้",
+        "Endast äkta handkontroller stöds: med kopior kanske ljud och mikrofon inte fungerar.",
+        "Obsługiwane są tylko oryginalne kontrolery: z nieoryginalnymi (kopiami) dźwięk i mikrofon mogą nie działać.",
+        "Yalnızca orijinal kumandalar desteklenir: orijinal olmayan (kopya) kumandalarda ses ve mikrofon "
+        "çalışmayabilir."),
 }

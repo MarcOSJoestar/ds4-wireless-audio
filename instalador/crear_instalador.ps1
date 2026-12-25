@@ -3,7 +3,7 @@
 #   -Salida "instalador v2"  para armarlo en otra carpeta del proyecto (por defecto, instalador_salida).
 #   -Prueba                  arma además DS4WirelessAudio_Setup_PRUEBA.exe (instala en %TEMP%, sin tocar nada real).
 param([string]$Salida = 'instalador_salida', [switch]$Prueba)
-# Requiere: Python con los paquetes del proyecto + pyinstaller, ffmpeg (winget install Gyan.FFmpeg)
+# Requiere: Python con los paquetes de requirements-build.txt (pip install -r requirements-build.txt), ffmpeg (winget install Gyan.FFmpeg)
 # e Inno Setup 6 (winget install JRSoftware.InnoSetup).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot

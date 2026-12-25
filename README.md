@@ -86,10 +86,11 @@ La configuración se guarda en `%LOCALAPPDATA%\DS4Audio\config.json`.
 ## 2. Instalación (desde cero en otra PC)
 
 1. **Python 3.12** (o superior) para Windows.
-2. Paquetes de Python:
+2. Paquetes de Python (versiones probadas en `requirements.txt`):
    ```
-   python -m pip install soundcard numpy pystray pillow vgamepad
+   python -m pip install -r requirements.txt
    ```
+   Para armar el instalador, en cambio: `python -m pip install -r requirements-build.txt`.
 3. **ffmpeg** (trae el codificador SBC):
    ```
    winget install Gyan.FFmpeg

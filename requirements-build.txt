@@ -1,0 +1,4 @@
+# Para armar el instalador (instalador\crear_instalador.ps1). Además hacen falta ffmpeg e Inno Setup 6.
+# Instalar:  python -m pip install -r requirements-build.txt
+-r requirements.txt
+pyinstaller==6.22.3

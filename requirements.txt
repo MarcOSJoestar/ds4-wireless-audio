@@ -1,0 +1,8 @@
+# Paquetes de Python que usa DS4 Wireless Audio (versiones probadas, con Python 3.12).
+# Instalar:  python -m pip install -r requirements.txt
+# Dependabot (GitHub) revisa este archivo y avisa si alguna versión tiene un fallo de seguridad conocido.
+soundcard==0.4.6      # captura del audio de Windows (VB-Cable) y reproducción
+numpy==2.5.5          # procesamiento del audio
+pystray==0.19.5       # ícono junto al reloj
+pillow==13.0.0        # imágenes e íconos
+vgamepad==0.2.0       # control de Xbox virtual (ViGEmBus)

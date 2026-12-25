@@ -7,7 +7,7 @@ import datetime
 import os
 import subprocess
 
-VERSION = "2.0.1"
+VERSION = "2.1.0"
 AUTHOR = "MarcOSJoestar"
 DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=AGNQJDGMN2FMQ"   # vacío = no se muestra
 CONTACT_EMAIL = "marcosjoestardev@gmail.com"   # errores y sugerencias (correo público del proyecto)

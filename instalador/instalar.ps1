@@ -172,5 +172,5 @@ if ($reiniciar) {
 }
 Write-Host ''
 Write-Host 'Uso: conecta el DS4 por Bluetooth y abre "DS4 Wireless Audio" desde el escritorio.'
-Write-Host 'Aparece un ícono junto al reloj (gris = esperando el control, verde = enviando audio).'
+Write-Host 'Aparece un ícono junto al reloj (en gris = esperando el control, a color = enviando audio).'
 Fin 0

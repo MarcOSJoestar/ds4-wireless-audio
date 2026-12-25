@@ -31,7 +31,7 @@ Uso
    y agrégalo en Configuración de Windows > Bluetooth y dispositivos > Agregar dispositivo.
 2. Abre "DS4 Wireless Audio" desde el escritorio.
 3. Aparece un ícono junto al reloj (puede estar en la flecha ^ de íconos ocultos):
-   gris = esperando el control, verde = enviando audio.
+   en gris = esperando el control, a color = enviando audio.
    También se abre la ventana de configuración. Si la minimizas, queda solo el ícono
    junto al reloj: doble clic en él para volver a verla.
 4. Windows pasa solo la salida de sonido a "CABLE Input", y el sonido sale por el control.

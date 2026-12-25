@@ -1484,7 +1484,7 @@ class SettingsWindow:
                                      "(copias) el audio y el micrófono pueden no funcionar."),
                   foreground=C["warn"], wraplength=wrap).pack(anchor="w", pady=(4, 0))
         tip = ttk.Frame(tab)
-        tip.grid(row=5, column=0, sticky="w", pady=(10, 14))
+        tip.grid(row=5, column=0, sticky="w", pady=(10, 10))
         if v.DONATE_URL:                     # donaciones: botón que abre PayPal, y el QR para el celular
             import webbrowser
             import ds4_images
@@ -1506,13 +1506,38 @@ class SettingsWindow:
                 pic.pack(anchor="w", pady=(4, 0))
                 pic.bind("<Button-1>", lambda e: webbrowser.open(v.DONATE_URL))
                 pic.image = qr
-        ttk.Label(tab, text=t("Componentes de terceros:")).grid(row=6, column=0, sticky="w")
+        # Contacto: errores y sugerencias por correo
+        contact = ttk.Frame(tab)
+        contact.grid(row=6, column=0, sticky="w", pady=(0, 14))
+        ttk.Label(contact, text=t("¿Encontraste un error o tienes una sugerencia? Escribe a:")).pack(side="left")
+        mail = ttk.Label(contact, text=v.CONTACT_EMAIL, foreground=C["accent"], cursor="hand2",
+                         font=("Segoe UI", 9, "underline"))
+        mail.pack(side="left", padx=(6, 0))
+
+        def write_mail(_e=None):
+            import urllib.parse
+            import webbrowser
+            webbrowser.open(f"mailto:{v.CONTACT_EMAIL}?subject=" +
+                            urllib.parse.quote(f"DS4 Wireless Audio {v.VERSION}"))
+        mail.bind("<Button-1>", write_mail)
+        Tooltip(mail, t("Abre tu programa de correo. Si mandas un error, cuenta qué pasó y adjunta el registro "
+                        "(clic derecho en el ícono > Ver registro)."))
+
+        def copy_mail():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(v.CONTACT_EMAIL)
+            copied.config(text=t("Copiado."))
+            self.root.after(2000, lambda: copied.config(text=""))
+        ttk.Button(contact, text=t("Copiar"), command=copy_mail).pack(side="left", padx=(8, 0))
+        copied = ttk.Label(contact, text="", foreground=C["muted"])
+        copied.pack(side="left", padx=(6, 0))
+        ttk.Label(tab, text=t("Componentes de terceros:")).grid(row=7, column=0, sticky="w")
         ttk.Label(tab, text="•  VB-Audio Virtual Cable (VB-Audio Software)\n•  FFmpeg (LGPL / GPL)\n"
                             "•  Python, NumPy, soundcard, pystray, Pillow",
-                  foreground=C["muted"], justify="left").grid(row=7, column=0, sticky="w", padx=(8, 0), pady=(2, 14))
+                  foreground=C["muted"], justify="left").grid(row=8, column=0, sticky="w", padx=(8, 0), pady=(2, 14))
         ttk.Label(tab, text=t("DualShock y PlayStation son marcas de Sony Interactive Entertainment. "
                               "Este programa no está afiliado a Sony."),
-                  foreground=C["muted"], wraplength=wrap).grid(row=8, column=0, sticky="w")
+                  foreground=C["muted"], wraplength=wrap).grid(row=9, column=0, sticky="w")
 
     def build_help(self, tab):
         from ds4_help import FAQ

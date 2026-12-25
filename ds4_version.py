@@ -10,6 +10,7 @@ import subprocess
 VERSION = "2.0.0"
 AUTHOR = "MarcOSJoestar"
 DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=AGNQJDGMN2FMQ"   # vacío = no se muestra
+CONTACT_EMAIL = "marcosjoestardev@gmail.com"   # errores y sugerencias (correo público del proyecto)
 DONATE_QR = "donar_qr.png"     # el mismo link en código QR, para pagar desde el celular
 HERE = os.path.dirname(os.path.abspath(__file__))
 

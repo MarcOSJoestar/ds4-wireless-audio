@@ -243,4 +243,41 @@ T = {
         "inte fungerar.",
         "Stworzone dla jednego oryginalnego DualShock 4. Z zamiennikami lub kontrolerami OEM może nie działać.",
         "Tek bir orijinal DualShock 4 için yapıldı. Alternatif veya OEM kumandalarla çalışmayabilir."),
+    "¿Encontraste un error o tienes una sugerencia? Escribe a:": (
+        "Found a bug or have a suggestion? Write to:", "Encontrou um erro ou tem uma sugestão? Escreva para:",
+        "Un bug ou une suggestion ? Écrivez à :", "Einen Fehler gefunden oder einen Vorschlag? Schreib an:",
+        "Hai trovato un errore o hai un suggerimento? Scrivi a:", "不具合やご提案はこちらへ:",
+        "发现错误或有建议？请写信到：", "버그를 찾았거나 제안이 있나요? 여기로 보내 주세요:",
+        "Нашли ошибку или есть предложение? Пишите на:", "เจอบั๊กหรือมีข้อเสนอแนะ? เขียนมาที่:",
+        "Hittat ett fel eller har ett förslag? Skriv till:", "Znalazłeś błąd lub masz sugestię? Napisz na:",
+        "Hata mı buldunuz ya da öneriniz mi var? Şu adrese yazın:"),
+    "Abre tu programa de correo. Si mandas un error, cuenta qué pasó y adjunta el registro (clic derecho en el ícono "
+    "> Ver registro).": (
+        "Opens your email app. If you report a bug, say what happened and attach the log (right-click the icon > "
+        "View log).",
+        "Abre seu programa de e-mail. Se for um erro, conte o que aconteceu e anexe o registro (clique direito no "
+        "ícone > Ver registro).",
+        "Ouvre votre messagerie. Pour un bug, décrivez ce qui s’est passé et joignez le journal (clic droit sur "
+        "l’icône > Voir le journal).",
+        "Öffnet dein E-Mail-Programm. Bei einem Fehler beschreib, was passiert ist, und hänge das Protokoll an "
+        "(Rechtsklick aufs Symbol > Protokoll anzeigen).",
+        "Apre il tuo programma di posta. Se segnali un errore, racconta cosa è successo e allega il registro (clic "
+        "destro sull’icona > Mostra registro).",
+        "メールアプリが開きます。不具合の場合は、何が起きたかを書き、ログを添付してください（アイコンを右クリック "
+        "> ログを表示）。",
+        "打开你的邮件程序。报告错误时，请说明发生了什么并附上日志（右键单击图标 > 查看日志）。",
+        "메일 앱이 열립니다. 버그라면 무슨 일이 있었는지 쓰고 로그를 첨부해 주세요(아이콘 오른쪽 클릭 > 로그 보기).",
+        "Откроется почтовая программа. Если сообщаете об ошибке, опишите, что случилось, и приложите журнал (правый "
+        "щелчок по значку > Открыть журнал).",
+        "เปิดโปรแกรมอีเมล ถ้าแจ้งบั๊ก ให้เล่าว่าเกิดอะไรขึ้นและแนบไฟล์บันทึก (คลิกขวาที่ไอคอน > ดูบันทึก)",
+        "Öppnar ditt e-postprogram. Om du rapporterar ett fel, berätta vad som hände och bifoga loggen (högerklicka "
+        "på ikonen > Visa logg).",
+        "Otwiera program pocztowy. Zgłaszając błąd, opisz, co się stało, i dołącz dziennik (prawy przycisk na ikonie "
+        "> Pokaż dziennik).",
+        "E-posta uygulamanızı açar. Hata bildiriyorsanız ne olduğunu yazın ve günlüğü ekleyin (simgeye sağ tık > "
+        "Günlüğü göster)."),
+    "Copiar": ("Copy", "Copiar", "Copier", "Kopieren", "Copia", "コピー", "复制", "복사", "Копировать", "คัดลอก",
+               "Kopiera", "Kopiuj", "Kopyala"),
+    "Copiado.": ("Copied.", "Copiado.", "Copié.", "Kopiert.", "Copiato.", "コピーしました。", "已复制。", "복사했습니다.",
+                 "Скопировано.", "คัดลอกแล้ว", "Kopierat.", "Skopiowano.", "Kopyalandı."),
 }

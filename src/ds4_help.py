@@ -35,7 +35,7 @@ FAQ = [
         "Si suena saturado, baja la ganancia del micrófono.",
     ]),
     ("Discord o los juegos no ven el micrófono", [
-        "Ve a la pestaña Micrófono y activa «Usar el micrófono del control en Discord, juegos y otros programas».",
+        "Ve a la pestaña Micrófono y elige «Audio y micrófono».",
         "En Discord (Ajustes → Voz y vídeo) o en el juego, elige «Micrófono DS4 Wireless» como dispositivo de entrada.",
         "Mientras el control esté conectado, los parlantes del PC quedan en silencio: su sonido va al control.",
         "Para silenciarte, usa «Silenciar micrófono» o el atajo del control (panel táctil + L1).",

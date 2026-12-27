@@ -178,6 +178,16 @@ class Supervisor:
         if self.icon:
             self.icon.update_menu()
 
+    def set_mic_windows(self, on):
+        """Modo «Audio y micrófono» (on) o «Solo audio»: el bucle de la bandeja cambia la ruta del sonido."""
+        cfg = ds4_config.load()
+        if bool(cfg["mic_windows"]) != on:
+            cfg["mic_windows"] = on
+            ds4_config.save(cfg)
+            log(f"mic_windows = {on} desde el menú")
+        if self.icon:
+            self.icon.update_menu()
+
     def mark_powered_off(self, why):
         self.off_until_gone = time.time() + 60
         self.set_state(False, t("Control apagado ({motivo})", motivo=t(why)))
@@ -612,6 +622,11 @@ def main():
                          checked=lambda item: bool(ds4_config.load()["silenciar_mic"])),
         pystray.MenuItem(lambda item: t("Control de Xbox"), lambda icon, item: sup.toggle("xbox_activo"),
                          checked=lambda item: bool(ds4_config.load()["xbox_activo"])),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem(lambda item: t("Audio y micrófono"), lambda icon, item: sup.set_mic_windows(True),
+                         checked=lambda item: bool(ds4_config.load()["mic_windows"]), radio=True),
+        pystray.MenuItem(lambda item: t("Solo audio"), lambda icon, item: sup.set_mic_windows(False),
+                         checked=lambda item: not ds4_config.load()["mic_windows"], radio=True),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(lambda item: t("Reiniciar audio"), sup.restart),
         pystray.MenuItem(lambda item: t("Apagar el control"), sup.power_off),

@@ -11,20 +11,6 @@ T = {
         "在 Discord 和游戏中使用麦克风", "Discord와 게임에서 마이크 사용", "Микрофон в Discord и играх",
         "ไมโครโฟนใน Discord และเกม", "Mikrofon i Discord och spel", "Mikrofon w Discordzie i grach",
         "Discord ve oyunlarda mikrofon"),
-    "Usar el micrófono del control en Discord, juegos y otros programas": (
-        "Use the controller’s microphone in Discord, games and other programs",
-        "Usar o microfone do controle no Discord, em jogos e em outros programas",
-        "Utiliser le micro de la manette dans Discord, les jeux et d’autres programmes",
-        "Mikrofon des Controllers in Discord, Spielen und anderen Programmen verwenden",
-        "Usa il microfono del controller in Discord, nei giochi e in altri programmi",
-        "コントローラーのマイクを Discord、ゲーム、その他のプログラムで使う",
-        "在 Discord、游戏和其他程序中使用手柄的麦克风",
-        "Discord, 게임 및 다른 프로그램에서 컨트롤러 마이크 사용",
-        "Использовать микрофон геймпада в Discord, играх и других программах",
-        "ใช้ไมโครโฟนของจอยใน Discord เกม และโปรแกรมอื่น",
-        "Använd handkontrollens mikrofon i Discord, spel och andra program",
-        "Używaj mikrofonu kontrolera w Discordzie, grach i innych programach",
-        "Kumandanın mikrofonunu Discord’da, oyunlarda ve diğer programlarda kullan"),
     "En Windows aparece como «{nombre}»: elígelo como micrófono en Discord o en el juego. Mientras el control esté "
     "conectado, los parlantes del PC quedan en silencio y su sonido va al control. «Silenciar micrófono» también te "
     "silencia ahí.": (
@@ -69,24 +55,6 @@ T = {
         "Не использовать: передаёт микрофон геймпада", "ห้ามใช้: ใช้ส่งไมโครโฟนของจอย",
         "Använd inte: bär handkontrollens mikrofon", "Nie używać: przenosi mikrofon kontrolera",
         "Kullanmayın: kumandanın mikrofonunu taşır"),
-    "Ve a la pestaña Micrófono y activa «Usar el micrófono del control en Discord, juegos y otros programas».": (
-        "Go to the Microphone tab and turn on “Use the controller’s microphone in Discord, games and other programs”.",
-        "Vá até a aba Microfone e ative «Usar o microfone do controle no Discord, em jogos e em outros programas».",
-        "Allez dans l’onglet Micro et activez « Utiliser le micro de la manette dans Discord, les jeux et d’autres "
-        "programmes ».",
-        "Öffnen Sie den Tab Mikrofon und aktivieren Sie „Mikrofon des Controllers in Discord, Spielen und anderen "
-        "Programmen verwenden“.",
-        "Vai alla scheda Microfono e attiva «Usa il microfono del controller in Discord, nei giochi e in altri "
-        "programmi».",
-        "「マイク」タブで「コントローラーのマイクを Discord、ゲーム、その他のプログラムで使う」をオンにします。",
-        "打开“麦克风”选项卡，开启“在 Discord、游戏和其他程序中使用手柄的麦克风”。",
-        "‘마이크’ 탭에서 «Discord, 게임 및 다른 프로그램에서 컨트롤러 마이크 사용»을 켭니다.",
-        "Откройте вкладку «Микрофон» и включите «Использовать микрофон геймпада в Discord, играх и других программах».",
-        "ไปที่แท็บไมโครโฟน แล้วเปิด «ใช้ไมโครโฟนของจอยใน Discord เกม และโปรแกรมอื่น»",
-        "Gå till fliken Mikrofon och slå på ”Använd handkontrollens mikrofon i Discord, spel och andra program”.",
-        "Przejdź do karty Mikrofon i włącz „Używaj mikrofonu kontrolera w Discordzie, grach i innych programach”.",
-        "Mikrofon sekmesine gidin ve «Kumandanın mikrofonunu Discord’da, oyunlarda ve diğer programlarda kullan» "
-        "seçeneğini açın."),
     "En Discord (Ajustes → Voz y vídeo) o en el juego, elige «Micrófono DS4 Wireless» como dispositivo de entrada.": (
         "In Discord (Settings → Voice & Video) or in the game, choose “DS4 Wireless Microphone” as the input device.",
         "No Discord (Configurações → Voz e vídeo) ou no jogo, escolha «Microfone DS4 Wireless» como dispositivo de "

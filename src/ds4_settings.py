@@ -786,15 +786,18 @@ class SettingsWindow:
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
         # El micrófono del control como micrófono de Windows (ds4_routing).
+        # Dos modos: audio y micrófono (por defecto) o solo audio, como antes de la 2.2.0.
         mw = ttk.LabelFrame(tab_mic, text=t("Micrófono en Discord y en juegos"), padding=(10, 6))
         mw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 4))
         self.mic_win = tk.BooleanVar(value=bool(self.cfg.get("mic_windows")))
-        ttk.Checkbutton(mw, text=t("Usar el micrófono del control en Discord, juegos y otros programas"),
-                        variable=self.mic_win).grid(row=0, column=0, sticky="w")
+        ttk.Radiobutton(mw, text=t("Audio y micrófono: usar el micrófono del control en Discord, juegos y otros programas"),
+                        variable=self.mic_win, value=True).grid(row=0, column=0, sticky="w")
+        ttk.Radiobutton(mw, text=t("Solo audio: el sonido del PC va al control, sin usar su micrófono en Windows"),
+                        variable=self.mic_win, value=False).grid(row=2, column=0, sticky="w", pady=(4, 0))
         ttk.Label(mw, text=t("En Windows aparece como «{nombre}»: elígelo como micrófono en Discord o en el juego. "
                              "Mientras el control esté conectado, los parlantes del PC quedan en silencio y su sonido "
                              "va al control. «Silenciar micrófono» también te silencia ahí.", nombre=t(conf.MIC_NAME)),
-                  foreground=C["hint"], wraplength=560).grid(row=1, column=0, sticky="w", pady=(4, 0))
+                  foreground=C["hint"], wraplength=540).grid(row=1, column=0, sticky="w", padx=(22, 0), pady=(2, 0))
         self.meter_level = self.meter_hold = 0.0
         self.meter_hold_t = 0.0
         self.mic_gain.trace_add("write", lambda *_: self.mictest.set_gain(int(self.mic_gain.get())))
@@ -2136,7 +2139,7 @@ class SettingsWindow:
                 for key, var in (("mouse_activo", self.m_on), ("xbox_activo", self.x_on),
                                  ("xbox_vibracion", self.x_rumble),
                                  ("silenciar_audio", self.mute_audio),
-                                 ("silenciar_mic", self.mute_mic)):
+                                 ("silenciar_mic", self.mute_mic), ("mic_windows", self.mic_win)):
                     if bool(ext_cfg[key]) != bool(var.get()):
                         self.cfg[key] = ext_cfg[key]
                         var.set(ext_cfg[key])

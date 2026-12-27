@@ -81,6 +81,16 @@ def main_cable(capture=False, service=VB_SERVICE):
 
 
 def _write(guid, name, iface, capture=False):
+    # Por el servicio de audio: así el mezclador de Windows y los programas abiertos se enteran del nombre nuevo
+    # (escribiendo el registro directo seguían mostrando el anterior, p. ej. «Hi-Fi Cable Output»).
+    try:
+        import audio_default
+        dev_id = (audio_default.CAPTURE_ID_PREFIX if capture else audio_default.RENDER_ID_PREFIX) + guid
+        if (audio_default.set_endpoint_text(dev_id, P_IFACE, iface)
+                and audio_default.set_endpoint_text(dev_id, P_NAME, name)):
+            return
+    except Exception:  # noqa: BLE001 - si no se puede, como antes: el registro
+        pass
     root = CAPTURE_ROOT if capture else ROOT
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root + "\\" + guid + r"\Properties", 0, _WRITE) as p:
         winreg.SetValueEx(p, P_NAME, 0, winreg.REG_SZ, name)

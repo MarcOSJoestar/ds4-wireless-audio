@@ -11,9 +11,11 @@ CLSID_POLICY_CONFIG = "{870AF99C-171D-4F9E-AF0D-E63DF40C2BC9}"
 IID_POLICY_CONFIG = "{F8679F50-850A-41CF-9C72-430F290290C8}"
 CLSCTX_ALL = 0x17
 ROLES = (0, 1, 2)            # consola, multimedia, comunicaciones (Discord, llamadas)
+SET_PROPERTY_VALUE = 12
 SET_DEFAULT_ENDPOINT = 13    # 3 métodos de IUnknown + 10 de IPolicyConfig antes de SetDefaultEndpoint
 SET_ENDPOINT_VISIBILITY = 14
 RENDER_ID_PREFIX = "{0.0.0.00000000}."   # id de una salida = prefijo + guid del registro MMDevices
+CAPTURE_ID_PREFIX = "{0.0.1.00000000}."  # id de una entrada
 
 
 class _GUID(ctypes.Structure):
@@ -67,6 +69,43 @@ def _policy_call(method, device_id, args):
     finally:
         release(ptr)
     return ok
+
+
+class _PROPERTYKEY(ctypes.Structure):
+    _fields_ = [("fmtid", _GUID), ("pid", wintypes.DWORD)]
+
+
+class _PROPVARIANT(ctypes.Structure):
+    _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort), ("r3", ctypes.c_ushort),
+                ("text", ctypes.c_wchar_p), ("pad", ctypes.c_void_p)]
+
+
+def set_endpoint_text(device_id, key, text):
+    """Cambiar una propiedad de texto del dispositivo (key = "{fmtid},pid", como en el registro) a través del
+    servicio de audio. A diferencia de escribir el registro, avisa a los programas abiertos (el mezclador y la
+    configuración de sonido de Windows, Discord): ven el nombre nuevo sin reabrirlos. True si funcionó."""
+    fmtid, pid = key.rsplit(",", 1)
+    ole32 = ctypes.OleDLL("ole32")
+    try:
+        ole32.CoInitializeEx(None, 0x0)
+    except OSError:
+        pass
+    ptr = ctypes.c_void_p()
+    try:
+        ole32.CoCreateInstance(ctypes.byref(_GUID.parse(CLSID_POLICY_CONFIG)), None, CLSCTX_ALL,
+                               ctypes.byref(_GUID.parse(IID_POLICY_CONFIG)), ctypes.byref(ptr))
+    except OSError:
+        return False
+    vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    call = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int,
+                              ctypes.POINTER(_PROPERTYKEY), ctypes.POINTER(_PROPVARIANT))(vtbl[SET_PROPERTY_VALUE])
+    release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+    try:
+        pk = _PROPERTYKEY(_GUID.parse(fmtid), int(pid))
+        pv = _PROPVARIANT(vt=31, text=text)          # VT_LPWSTR
+        return call(ptr, device_id, 0, ctypes.byref(pk), ctypes.byref(pv)) == 0
+    finally:
+        release(ptr)
 
 
 def set_default_output(device_id):

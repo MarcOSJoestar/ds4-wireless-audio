@@ -99,4 +99,50 @@ T = {
         "(wymaga Hi-Fi Cable, za darmo z vb-audio.com).",
         "Bilgisayarın hoparlörlerinin susturulmasını istemiyorsanız «Hi-Fi Cable ile ses ve mikrofon»u seçin "
         "(Hi-Fi Cable gerekir, vb-audio.com'dan ücretsiz)."),
+    "Sonido que va al control:": (
+        "Sound sent to the controller:", "Som enviado ao controle:", "Son envoyé à la manette :",
+        "Ton, der an den Controller geht:", "Suono inviato al controller:", "コントローラーに送る音：",
+        "发送到手柄的声音：", "컨트롤러로 보낼 소리:", "Звук, который идёт на геймпад:", "เสียงที่ส่งไปยังจอย:",
+        "Ljud som skickas till handkontrollen:", "Dźwięk wysyłany do kontrolera:", "Kumandaya giden ses:"),
+    "«Audio de Windows» manda al control todo lo que suena en el PC: juegos, música, videos y Discord. Otro dispositivo manda solo lo que entra por él (por ejemplo, un micrófono), no el sonido del PC.": (
+        "«Windows audio» sends everything the PC plays to the controller: games, music, videos and Discord. "
+        "Any other device sends only what comes into it (for example, a microphone), not the PC sound.",
+        "«Áudio do Windows» envia ao controle tudo o que toca no PC: jogos, música, vídeos e Discord. "
+        "Outro dispositivo envia só o que entra nele (por exemplo, um microfone), não o som do PC.",
+        "«Audio de Windows» envoie à la manette tout ce qui joue sur le PC : jeux, musique, vidéos et Discord. "
+        "Un autre appareil n’envoie que ce qui y entre (par exemple, un micro), pas le son du PC.",
+        "«Windows-Audio» schickt alles, was auf dem PC läuft, an den Controller: Spiele, Musik, Videos und Discord. "
+        "Ein anderes Gerät schickt nur, was dort hineinkommt (zum Beispiel ein Mikrofon), nicht den PC-Ton.",
+        "«Audio di Windows» invia al controller tutto ciò che suona sul PC: giochi, musica, video e Discord. "
+        "Un altro dispositivo invia solo ciò che entra da esso (per esempio un microfono), non il suono del PC.",
+        "「Windows のオーディオ」は PC で鳴っているすべて（ゲーム、音楽、動画、Discord）をコントローラーに送ります。"
+        "ほかのデバイスは、そこに入る音（たとえばマイク）だけを送り、PC の音は送りません。",
+        "“Windows 音频”会把电脑上播放的所有声音发送到手柄：游戏、音乐、视频和 Discord。"
+        "其他设备只发送进入该设备的声音（例如麦克风），而不是电脑的声音。",
+        "«Windows 오디오»는 PC에서 나는 모든 소리(게임, 음악, 동영상, Discord)를 컨트롤러로 보냅니다. "
+        "다른 장치는 그 장치로 들어오는 소리(예: 마이크)만 보내며 PC 소리는 보내지 않습니다.",
+        "«Звук Windows» отправляет на геймпад всё, что звучит на ПК: игры, музыку, видео и Discord. "
+        "Другое устройство отправляет только то, что в него поступает (например, микрофон), а не звук ПК.",
+        "«เสียงของ Windows» จะส่งทุกเสียงที่เล่นบนพีซีไปยังจอย: เกม เพลง วิดีโอ และ Discord "
+        "อุปกรณ์อื่นจะส่งเฉพาะเสียงที่เข้ามาทางอุปกรณ์นั้น (เช่น ไมโครโฟน) ไม่ใช่เสียงของพีซี",
+        "«Windows-ljud» skickar allt som spelas på datorn till handkontrollen: spel, musik, videor och Discord. "
+        "En annan enhet skickar bara det som kommer in i den (till exempel en mikrofon), inte datorns ljud.",
+        "«Dźwięk systemu Windows» wysyła do kontrolera wszystko, co gra na komputerze: gry, muzykę, filmy i Discord. "
+        "Inne urządzenie wysyła tylko to, co do niego trafia (na przykład mikrofon), a nie dźwięk komputera.",
+        "«Windows sesi», bilgisayarda çalan her şeyi kumandaya gönderir: oyunlar, müzik, videolar ve Discord. "
+        "Başka bir cihaz yalnızca ona gelen sesi gönderir (örneğin bir mikrofon), bilgisayarın sesini değil."),
+    "Con «Audio y micrófono» (pestaña Micrófono) siempre se usa «Audio de Windows».": (
+        "With «Audio and microphone» (Microphone tab), «Windows audio» is always used.",
+        "Com «Áudio e microfone» (aba Microfone), sempre se usa «Áudio do Windows».",
+        "Avec «Audio et micro» (onglet Micro), «Audio de Windows» est toujours utilisé.",
+        "Bei «Audio und Mikrofon» (Registerkarte Mikrofon) wird immer «Windows-Audio» verwendet.",
+        "Con «Audio e microfono» (scheda Microfono) si usa sempre «Audio di Windows».",
+        "「音声とマイク」（マイクタブ）では、常に「Windows のオーディオ」を使います。",
+        "选择“音频和麦克风”（麦克风选项卡）时，始终使用“Windows 音频”。",
+        "«오디오와 마이크»(마이크 탭)에서는 항상 «Windows 오디오»를 사용합니다.",
+        "В режиме «Звук и микрофон» (вкладка «Микрофон») всегда используется «Звук Windows».",
+        "เมื่อใช้ «เสียงและไมโครโฟน» (แท็บไมโครโฟน) จะใช้ «เสียงของ Windows» เสมอ",
+        "Med «Ljud och mikrofon» (fliken Mikrofon) används alltid «Windows-ljud».",
+        "W trybie «Dźwięk i mikrofon» (karta Mikrofon) zawsze używany jest «Dźwięk systemu Windows».",
+        "«Ses ve mikrofon» (Mikrofon sekmesi) seçiliyken her zaman «Windows sesi» kullanılır."),
 }

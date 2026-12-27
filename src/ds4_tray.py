@@ -186,6 +186,7 @@ class Supervisor:
         if config_mic_mode(cfg) != mode:
             cfg["mic_windows"] = mode != "audio"
             cfg["mic_hifi"] = mode == "hifi"
+            cfg["entrada"] = ds4_config.DEFAULTS["entrada"]   # al cambiar de modo, el sonido vuelve a ser el de Windows
             ds4_config.save(cfg)
             log(f"Modo del micrófono = {mode} desde el menú")
         if self.icon:

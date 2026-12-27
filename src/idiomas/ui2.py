@@ -1,9 +1,5 @@
 # (en, pt, fr, de, it, ja, zh, ko, ru, th, sv, pl, tr)
 T = {
-    "Capturar audio de:": (
-        "Capture audio from:", "Capturar áudio de:", "Capturer le son depuis :", "Audio aufnehmen von:",
-        "Cattura l’audio da:", "音声の取り込み元：", "音频采集来源：", "오디오 캡처 위치:", "Захватывать звук с:",
-        "รับเสียงจาก:", "Fånga ljud från:", "Przechwytuj dźwięk z:", "Sesi şuradan al:"),
     "Iniciar con Windows": (
         "Start with Windows", "Iniciar com o Windows", "Lancer au démarrage de Windows", "Mit Windows starten",
         "Avvia con Windows", "Windows と同時に起動", "随 Windows 启动", "Windows 시작 시 실행", "Запускать вместе с Windows",

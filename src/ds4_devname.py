@@ -13,8 +13,10 @@ Con la opción «Audio y micrófono con Hi-Fi Cable», VB-Cable lleva el sonido 
 por Hi-Fi Cable (otro cable gratis de VB-Audio, driver VBAudioHFVAIO): sus nombres cambian igual que arriba.
 
 VB-Cable instala además «CABLE In 16ch», que la app no usa: se oculta (como «Deshabilitar» en el panel de
-Sonido) para que no confunda, y se vuelve a mostrar en los mismos casos.
+Sonido) para que no confunda, y se vuelve a mostrar en los mismos casos. Hi-Fi Cable también se oculta con las
+otras dos opciones (ahí no se usa y en las listas de sonido se vería «Hi-Fi Cable»); vuelve con la tercera.
 """
+import time
 import json
 import os
 import winreg
@@ -34,6 +36,7 @@ BACKUP_MIC = os.path.join(ds4_config.CONFIG_DIR, "nombre_original_microfono.json
 BACKUP_HIFI = os.path.join(ds4_config.CONFIG_DIR, "nombre_original_hifi.json")
 BACKUP_HIFI_MIC = os.path.join(ds4_config.CONFIG_DIR, "nombre_original_hifi_microfono.json")
 HIDDEN = os.path.join(ds4_config.CONFIG_DIR, "salidas_ocultas.json")   # las que ocultó la app (para mostrarlas)
+HIDDEN_HIFI = os.path.join(ds4_config.CONFIG_DIR, "hifi_oculto.json")  # [[guid, capture]] que ocultó la app
 HIDDEN_BIT = 0x10000000                                                 # DeviceState de una salida oculta
 _READ = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
 _WRITE = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY
@@ -144,9 +147,10 @@ def restore(capture=False, service=VB_SERVICE):
         return False
 
 
-def _state(guid):
+def _state(guid, capture=False):
     try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ROOT + "\\" + guid, 0, _READ) as k:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, (CAPTURE_ROOT if capture else ROOT) + "\\" + guid, 0,
+                            _READ) as k:
             return _value(k, "DeviceState") or 0
     except OSError:
         return 0
@@ -194,9 +198,52 @@ def restore_hifi():
     return restore(capture=True, service=HIFI_SERVICE) and a
 
 
+def _hidden_hifi():
+    try:
+        with open(HIDDEN_HIFI, encoding="utf-8") as f:
+            return [[g, bool(c)] for g, c in json.load(f)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def hide_hifi():
+    """Ocultar Hi-Fi Cable (su salida y su entrada) mientras no se usa. Solo anota lo que ocultó la app: si ya
+    estaba oculto (quizá por el usuario) no se toca después."""
+    import audio_default
+    hidden = _hidden_hifi()
+    for capture in (False, True):
+        for guid, _name, _iface in cable_endpoints(capture, HIFI_SERVICE):
+            if [guid, capture] in hidden or _state(guid, capture) & HIDDEN_BIT:
+                continue
+            if audio_default.set_output_visible(guid, False, capture):
+                hidden.append([guid, capture])
+    if hidden:
+        os.makedirs(ds4_config.CONFIG_DIR, exist_ok=True)
+        with open(HIDDEN_HIFI, "w", encoding="utf-8") as f:
+            json.dump(hidden, f)
+    return True
+
+
+def show_hifi(wait=3.0):
+    """Volver a mostrar lo que ocultó hide_hifi. Espera (hasta `wait` s) a que Windows lo tenga listo para usar.
+    True si no queda nada por hacer."""
+    import audio_default
+    if not os.path.exists(HIDDEN_HIFI):
+        return True
+    present = {(ep[0], c) for c in (False, True) for ep in cable_endpoints(c, HIFI_SERVICE)}
+    todo = [(g, c) for g, c in _hidden_hifi() if (g, c) in present]
+    ok = all([audio_default.set_output_visible(g, True, c) for g, c in todo])
+    if ok:
+        os.remove(HIDDEN_HIFI)
+    end = time.time() + wait
+    while todo and time.time() < end and any(_state(g, c) & HIDDEN_BIT for g, c in todo):
+        time.sleep(0.1)
+    return ok
+
+
 def restore_all():
     """Todos los nombres como eran y las salidas ocultas visibles (al desinstalar)."""
-    ok = [show_extra(), restore(), restore(capture=True), restore_hifi()]
+    ok = [show_extra(), show_hifi(), restore(), restore(capture=True), restore_hifi()]
     return all(ok)
 
 
@@ -212,7 +259,10 @@ def apply(cfg, mic_mode=False, hifi=False):
         from ds4_i18n import t
         hide_extra()
         if hifi:
+            show_hifi()
             rename(t(ds4_config.MIC_NAME), capture=True, service=HIFI_SERVICE)
+        else:
+            hide_hifi()                     # sin usarse, no aparece «Hi-Fi Cable» en las listas de sonido
             rename(t("No usar: lleva el micrófono del control"), service=HIFI_SERVICE)
         if mic_mode:
             rename(t(ds4_config.MIC_NAME), capture=True)

@@ -113,9 +113,11 @@ def set_default_output(device_id):
     return _policy_call(SET_DEFAULT_ENDPOINT, device_id, ROLES)
 
 
-def set_output_visible(guid, visible):
-    """Mostrar u ocultar (deshabilitar, como en el panel de Sonido) la salida con ese guid del registro."""
-    return _policy_call(SET_ENDPOINT_VISIBILITY, RENDER_ID_PREFIX + guid, (1 if visible else 0,))
+def set_output_visible(guid, visible, capture=False):
+    """Mostrar u ocultar (deshabilitar, como en el panel de Sonido) la salida (o, con capture, la entrada) con ese
+    guid del registro."""
+    prefix = CAPTURE_ID_PREFIX if capture else RENDER_ID_PREFIX
+    return _policy_call(SET_ENDPOINT_VISIBILITY, prefix + guid, (1 if visible else 0,))
 
 
 def _cable_guids():

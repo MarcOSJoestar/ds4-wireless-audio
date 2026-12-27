@@ -38,6 +38,8 @@ FAQ = [
         "Ve a la pestaña Micrófono y elige «Audio y micrófono».",
         "En Discord (Ajustes → Voz y vídeo) o en el juego, elige «Micrófono DS4 Wireless» como dispositivo de entrada.",
         "Mientras el control esté conectado, los parlantes del PC quedan en silencio: su sonido va al control.",
+        "Si no quieres que se silencien los parlantes del PC, elige «Audio y micrófono con Hi-Fi Cable» (necesita "
+        "Hi-Fi Cable, gratis de vb-audio.com).",
         "Para silenciarte, usa «Silenciar micrófono» o el atajo del control (panel táctil + L1).",
     ]),
     ("Cómo silenciar rápido el audio o el micrófono", [

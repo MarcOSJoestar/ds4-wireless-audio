@@ -99,6 +99,14 @@ PHOTO_BUTTONS = {"arriba": ("r", 200, 312, 30, 30), "abajo": ("r", 200, 438, 30,
                  "L3": ("o", 348, 505, 75, 75), "R3": ("o", 683, 505, 75, 75)}
 FACE_COLORS = {"triangulo": "#2bb673", "circulo": "#e5484d", "equis": "#3b82f6", "cuadrado": "#d36ac2"}
 REC_MAX_S = 60
+HIFI_URL = "https://vb-audio.com/Cable/"     # página oficial de VB-Audio con Hi-Fi Cable (gratis)
+
+
+def mic_mode_of(cfg):
+    """La opción del micrófono en Windows: "mic", "audio" o "hifi"."""
+    if not cfg.get("mic_windows"):
+        return "audio"
+    return "hifi" if cfg.get("mic_hifi") else "mic"
 METER_W = 220
 METER_MIN_DB = -60
 
@@ -786,14 +794,36 @@ class SettingsWindow:
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
         # El micrófono del control como micrófono de Windows (ds4_routing).
-        # Dos modos: audio y micrófono (por defecto) o solo audio, como antes de la 2.2.0.
+        # Tres modos: audio y micrófono (por defecto), solo audio (como antes de la 2.2.0) o audio y micrófono con
+        # Hi-Fi Cable (un segundo cable gratis: la voz va por él y los parlantes del PC no se silencian).
         mw = ttk.LabelFrame(tab_mic, text=t("Micrófono en Discord y en juegos"), padding=(10, 6))
         mw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 4))
-        self.mic_win = tk.BooleanVar(value=bool(self.cfg.get("mic_windows")))
+        self.mic_mode = tk.StringVar(value=mic_mode_of(self.cfg))
         ttk.Radiobutton(mw, text=t("Audio y micrófono: usar el micrófono del control en Discord, juegos y otros programas"),
-                        variable=self.mic_win, value=True).grid(row=0, column=0, sticky="w")
+                        variable=self.mic_mode, value="mic").grid(row=0, column=0, sticky="w")
         ttk.Radiobutton(mw, text=t("Solo audio: el sonido del PC va al control, sin usar su micrófono en Windows"),
-                        variable=self.mic_win, value=False).grid(row=2, column=0, sticky="w", pady=(4, 0))
+                        variable=self.mic_mode, value="audio").grid(row=2, column=0, sticky="w", pady=(4, 0))
+        ttk.Radiobutton(mw, text=t("Audio y micrófono con Hi-Fi Cable: los parlantes del PC no se silencian"),
+                        variable=self.mic_mode, value="hifi").grid(row=3, column=0, sticky="w", pady=(4, 0))
+        hifi_box = ttk.Frame(mw)
+        hifi_box.grid(row=4, column=0, sticky="w", padx=(22, 0), pady=(2, 0))
+        ttk.Label(hifi_box, text=t("La voz va por Hi-Fi Cable, otro cable de audio gratis de VB-Audio, y las teclas de "
+                                   "volumen funcionan normal. Sirve también en PCs sin parlantes."),
+                  foreground=C["hint"], wraplength=540).pack(anchor="w")
+        try:
+            import ds4_devname
+            hifi_ok = ds4_devname.hifi_installed()
+        except Exception:  # noqa: BLE001
+            hifi_ok = True                      # sin poder revisarlo, no asustar
+        if not hifi_ok:
+            ttk.Label(hifi_box, text=t("Hi-Fi Cable no está instalado. Descárgalo gratis, instálalo con «Install Driver» "
+                                       "y reinicia el PC."), wraplength=540).pack(anchor="w", pady=(4, 0))
+
+            def open_hifi_page():
+                import webbrowser
+                webbrowser.open(HIFI_URL)
+            ttk.Button(hifi_box, text=t("Descargar Hi-Fi Cable (vb-audio.com)"),
+                       command=open_hifi_page).pack(anchor="w", pady=(4, 0))
         ttk.Label(mw, text=t("En Windows aparece como «{nombre}»: elígelo como micrófono en Discord o en el juego. "
                              "Mientras el control esté conectado, los parlantes del PC quedan en silencio y su sonido "
                              "va al control. «Silenciar micrófono» también te silencia ahí.", nombre=t(conf.MIC_NAME)),
@@ -945,7 +975,7 @@ class SettingsWindow:
                     self.hp_color, self.gain, self.bright, self.light_fx, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
                     self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on, self.mx_on, self.mx_mode,
-                    self.mx_color, self.mic_win):
+                    self.mx_color, self.mic_mode):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -1781,7 +1811,8 @@ class SettingsWindow:
                                      "arriba_derecha"),
             "silenciar_audio": bool(self.mute_audio.get()),
             "silenciar_mic": bool(self.mute_mic.get()),
-            "mic_windows": bool(self.mic_win.get()),
+            "mic_windows": self.mic_mode.get() != "audio",
+            "mic_hifi": self.mic_mode.get() == "hifi",
             "mouse_activo": bool(self.m_on.get()),
             "mouse_stick": self.stick_key(self.m_stick),
             "mouse_rueda": self.stick_key(self.m_wheel),
@@ -1949,7 +1980,7 @@ class SettingsWindow:
         self.input.set(self.input_shown(d["entrada"]))
         self.mic_gain.set(d["ganancia_mic"])
         self.idle_on.set(bool(d["apagado_auto"]))
-        self.mic_win.set(bool(d.get("mic_windows")))
+        self.mic_mode.set(mic_mode_of(d))
         self.idle_min.set(str(d["apagado_min"]))
         self.notif.set(bool(d["notificaciones"]))
         self.rename.set(bool(d["renombrar_salida"]))
@@ -2139,10 +2170,13 @@ class SettingsWindow:
                 for key, var in (("mouse_activo", self.m_on), ("xbox_activo", self.x_on),
                                  ("xbox_vibracion", self.x_rumble),
                                  ("silenciar_audio", self.mute_audio),
-                                 ("silenciar_mic", self.mute_mic), ("mic_windows", self.mic_win)):
+                                 ("silenciar_mic", self.mute_mic)):
                     if bool(ext_cfg[key]) != bool(var.get()):
                         self.cfg[key] = ext_cfg[key]
                         var.set(ext_cfg[key])
+                if mic_mode_of(ext_cfg) != self.mic_mode.get():     # cambiado desde el menú del ícono
+                    self.cfg["mic_windows"], self.cfg["mic_hifi"] = ext_cfg["mic_windows"], ext_cfg["mic_hifi"]
+                    self.mic_mode.set(mic_mode_of(ext_cfg))
                 for key in ("volumen_cambio", "volumen_tope"):       # sin control en la ventana: no pisarlos
                     self.cfg[key] = ext_cfg[key]
                 for key, var in (("volumen_parlante", self.spk_vol), ("volumen_audifonos", self.hp_vol)):

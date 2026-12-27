@@ -65,6 +65,7 @@ WelcomeLabel2=Este asistente instalará [name/ver] en tu PC.%n%nHace sonar el pa
 Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"
 #ifndef Prueba
 Name: "inicio"; Description: "Abrir DS4 Wireless Audio al iniciar Windows (solo el ícono junto al reloj)"; GroupDescription: "Accesos directos:"; Flags: unchecked
+Name: "hificable"; Description: "Descargar Hi-Fi Cable (gratis, de vb-audio.com): para usar el micrófono del control sin silenciar los parlantes del PC (opción «Audio y micrófono con Hi-Fi Cable»). Si no, no hace falta."; GroupDescription: "Opcional:"; Flags: unchecked; Check: not TieneHiFi
 Name: "vigembus"; Description: "Instalar ViGEmBus: tu DS4 como control de Xbox, para juegos fuera de Steam (Game Pass, Epic, emuladores). Si no los usas, no hace falta."; GroupDescription: "Opcional:"; Flags: unchecked; Check: not TieneViGEm
 #endif
 
@@ -123,6 +124,11 @@ var
 function TieneViGEm: Boolean;
 begin
   Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\ViGEmBus');
+end;
+
+function TieneHiFi: Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\VBAudioHFVAIOMME');
 end;
 
 function HayQueReiniciar: Boolean;
@@ -228,6 +234,24 @@ begin
                 'por seguridad.' + #13#10 + 'Instálalo desde https://vb-audio.com/Cable/.', mbCriticalError, MB_OK);
     else
       MsgBox('VB-Cable no quedó instalado. Puedes volver a ejecutar este instalador.', mbError, MB_OK);
+    end;
+  end;
+
+  { Hi-Fi Cable (opcional): se descarga de vb-audio.com y solo se abre si tiene la firma de VB-Audio. }
+  if WizardIsTaskSelected('hificable') then
+  begin
+    MsgBox('Se descargará Hi-Fi Cable de la página oficial (vb-audio.com) y se abrirá su instalador: acepta el ' +
+           'permiso de administrador, pulsa "Install Driver" y cierra esa ventana.', mbInformation, MB_OK);
+    WizardForm.StatusLabel.Caption := 'Descargando e instalando Hi-Fi Cable...';
+    Code := Controladores('hificable');
+    case Code of
+      0, 1: if Code = 0 then Reiniciar := True;
+      2: MsgBox('No se pudo descargar Hi-Fi Cable (¿hay internet?).' + #13#10 +
+                'Puedes instalarlo después desde https://vb-audio.com/Cable/.', mbError, MB_OK);
+      3: MsgBox('El archivo descargado de Hi-Fi Cable no tiene la firma digital de VB-Audio, así que NO se instaló ' +
+                'por seguridad.', mbCriticalError, MB_OK);
+    else
+      MsgBox('Hi-Fi Cable no quedó instalado. Puedes instalarlo después desde https://vb-audio.com/Cable/.', mbError, MB_OK);
     end;
   end;
 

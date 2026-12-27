@@ -81,8 +81,8 @@ def set_output_visible(guid, visible):
 
 def _cable_guids():
     try:
-        from ds4_devname import cable_endpoints
-        return [ep[0] for ep in cable_endpoints()]
+        from ds4_devname import HIFI_SERVICE, cable_endpoints
+        return [ep[0] for ep in cable_endpoints() + cable_endpoints(service=HIFI_SERVICE)]
     except Exception:  # noqa: BLE001 - sin registro legible: solo por nombre
         return []
 
@@ -102,8 +102,31 @@ def find_cable_output():
     return None
 
 
+def find_hifi_output():
+    """(id, nombre) de «Hi-Fi Cable Input», la salida de Hi-Fi Cable (aunque esté renombrada), o None."""
+    import soundcard as sc
+    from ds4_devname import HIFI_SERVICE, main_cable
+    ep = main_cable(service=HIFI_SERVICE)
+    for spk in sc.all_speakers():
+        if ep and ep[0] in spk.id.lower() or "hi-fi cable" in spk.name.lower():
+            return spk.id, spk.name
+    return None
+
+
+def is_hifi(name, dev_id=None):
+    """¿Es la salida de Hi-Fi Cable? (por id, aunque esté renombrada, o por nombre)"""
+    if "hi-fi cable" in name.lower():
+        return True
+    try:
+        from ds4_devname import HIFI_SERVICE, cable_endpoints
+        return bool(dev_id) and any(ep[0] in dev_id.lower() for ep in cable_endpoints(service=HIFI_SERVICE))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def is_cable(name, dev_id=None):
-    """¿Es una salida del cable virtual? Por id (sirve aunque esté renombrada) o por nombre."""
+    """¿Es una salida de un cable virtual (VB-Cable o Hi-Fi Cable)? Por id (sirve aunque esté renombrada) o por
+    nombre. Ninguno es una salida «real»: lo que suena ahí no se oye."""
     if "vb-audio" in name.lower():
         return True
     return bool(dev_id) and any(g in dev_id.lower() for g in _cable_guids())

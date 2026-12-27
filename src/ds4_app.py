@@ -51,6 +51,7 @@ def main():
         print("Nombre original de la salida:", "restaurado" if ds4_devname.restore() else "no se pudo restaurar")
         print("Nombre original del micrófono:",
               "restaurado" if ds4_devname.restore(capture=True) else "no se pudo restaurar")
+        print("Nombres originales de Hi-Fi Cable:", "restaurados" if ds4_devname.restore_hifi() else "no se pudo restaurar")
     else:
         _log_to_file("ds4_tray_salida.log")
         import ds4_tray

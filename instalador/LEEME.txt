@@ -48,10 +48,11 @@ Configuración (doble clic en el ícono)
 --------------------------------------
 - Pestaña Audio: salida, calidad, volumen y color de la luz.
 - Pestaña Micrófono: barra de nivel, grabar hasta 1 minuto y escuchar la grabación.
-  Elige «Audio y micrófono» (por defecto) o «Solo audio» (también en el menú del
-  ícono). Con «Audio y micrófono» aparece en Windows el «Micrófono DS4 Wireless»:
-  elígelo en Discord. Mientras el control está conectado, los parlantes del PC
-  quedan en silencio y todo suena en el control.
+  Elige «Audio y micrófono» (por defecto), «Solo audio» o «Audio y micrófono con
+  Hi-Fi Cable» (también en el menú del ícono). Con «Audio y micrófono» aparece en
+  Windows el «Micrófono DS4 Wireless»: elígelo en Discord. Mientras el control está
+  conectado, los parlantes del PC quedan en silencio y todo suena en el control.
+  Con Hi-Fi Cable (gratis, de vb-audio.com) los parlantes no se silencian.
 - Pestaña Control: prueba de botones y vibración, y atajos con combinaciones de botones.
 - Pestaña Mouse y teclas: usar el control como mouse y teclado.
 - Pestaña Xbox: tu DS4 aparece como un control de Xbox para juegos de Game Pass, Epic

@@ -7,6 +7,10 @@ Con este modo, VB-Cable deja de llevar el sonido del PC y lleva la voz del contr
   * La voz del control se reproduce en «CABLE Input» y sale por «CABLE Output», que Windows muestra como
     «Micrófono DS4 Wireless» y que queda como micrófono predeterminado.
 
+Con la opción «Audio y micrófono con Hi-Fi Cable» (modo "hifi") no se silencia nada: VB-Cable sigue llevando
+el sonido del PC como en el modo normal y la voz va por Hi-Fi Cable, cuyo «Hi-Fi Cable Output» queda como
+micrófono predeterminado (con el mismo nombre «Micrófono DS4 Wireless»).
+
 Todo lo que se cambia se anota en archivos de %LOCALAPPDATA%\\DS4Audio para devolverlo aunque la app se
 cierre de golpe (lo usan también la bandeja al arrancar y el desinstalador).
 """
@@ -96,11 +100,22 @@ def _write(path, data):
         json.dump(data, f, ensure_ascii=False)
 
 
-def wanted(cfg):
-    """¿Pide la configuración el micrófono del control en Windows? (no con el audio en los 2 controles,
-    que va sin micrófono)."""
+def mode(cfg):
+    """Qué pide la configuración: "mic" (audio y micrófono, salida real silenciada), "hifi" (audio y micrófono
+    con Hi-Fi Cable) o "audio" (solo audio). Con el audio en los 2 controles, siempre "audio" (va sin micrófono)."""
     import ds4_multi
-    return bool(cfg.get("mic_windows")) and not ds4_multi.mirror_mode(cfg)
+    if not cfg.get("mic_windows") or ds4_multi.mirror_mode(cfg):
+        return "audio"
+    return "hifi" if cfg.get("mic_hifi") else "mic"
+
+
+def wanted(cfg):
+    """¿Pide la configuración el micrófono del control en Windows con la salida real silenciada (modo "mic")?"""
+    return mode(cfg) == "mic"
+
+
+def hifi_wanted(cfg):
+    return mode(cfg) == "hifi"
 
 
 # --- Salida silenciada --------------------------------------------------------------------------------
@@ -159,16 +174,31 @@ def cable_input_device():
     return None
 
 
+def hifi_input_device():
+    """(id, nombre) de «Hi-Fi Cable Output», el micrófono de Hi-Fi Cable (aunque esté renombrado), o None."""
+    import soundcard as sc
+    import ds4_devname
+    ep = ds4_devname.main_cable(capture=True, service=ds4_devname.HIFI_SERVICE)
+    for m in sc.all_microphones():
+        if ep and ep[0] in m.id.lower() or "hi-fi cable" in m.name.lower():
+            return m.id, m.name
+    return None
+
+
 def use_cable_as_input(cable_id):
-    """Poner el micrófono del control como predeterminado (anota el de antes la primera vez)."""
+    """Poner el micrófono del control (VB-Cable o Hi-Fi Cable) como predeterminado (anota el de antes la primera
+    vez, y cuál puso la app, para devolverlo solo si sigue puesto)."""
     import audio_default
     import soundcard as sc
     try:
         cur = sc.default_microphone()
     except Exception:  # noqa: BLE001 - sin micrófonos
         cur = None
-    if cur and cur.id != cable_id and not _read(PREV_INPUT):
-        _write(PREV_INPUT, {"id": cur.id, "nombre": cur.name})
+    prev = _read(PREV_INPUT)
+    if cur and cur.id != cable_id and not prev:
+        _write(PREV_INPUT, {"id": cur.id, "nombre": cur.name, "puesto": cable_id})
+    elif prev and prev.get("puesto") != cable_id:
+        _write(PREV_INPUT, {**prev, "puesto": cable_id})
     if cur and cur.id == cable_id:
         return True
     return audio_default.set_default_output(cable_id)     # IPolicyConfig sirve igual para entradas
@@ -182,10 +212,13 @@ def restore_input():
     try:
         import audio_default
         import soundcard as sc
-        cable = cable_input_device()
+        ours = {prev.get("puesto")}
+        for dev in (cable_input_device(), hifi_input_device()):
+            if dev:
+                ours.add(dev[0])
         cur = sc.default_microphone()
         ids = {m.id for m in sc.all_microphones()}
-        if cable and cur.id == cable[0] and prev["id"] in ids:
+        if cur.id in ours and prev["id"] in ids:
             audio_default.set_default_output(prev["id"])
         os.remove(PREV_INPUT)
         return True
@@ -203,6 +236,6 @@ if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["restaurar"]:
         print("restaurado" if restore_all() else "no se pudo restaurar todo")
-    print("Micrófono del cable:", cable_input_device())
+    print("Micrófono del cable:", cable_input_device(), "| de Hi-Fi Cable:", hifi_input_device())
     print("Salida silenciada por la app:", _read(MUTED))
     print("Micrófono de antes:", _read(PREV_INPUT))

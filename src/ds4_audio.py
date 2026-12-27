@@ -78,6 +78,11 @@ def loopback_capture(proc, stop, device=None, gain=None, activity=None):
     import soundcard as sc
     if device:
         matches = [m for m in sc.all_microphones() if device.lower() in m.name.lower()]
+        if "cable output" in device.lower():
+            # El cable de VB-Audio por su driver: el nombre puede estar cambiado (o ser el de Hi-Fi Cable).
+            import audio_default
+            cable = audio_default.find_cable_capture()
+            matches = [m for m in sc.all_microphones() if cable and m.id == cable[0]] or matches
         if not matches:
             print(f"No encontré la entrada '{device}'. Entradas disponibles:")
             for m in sc.all_microphones():
@@ -129,7 +134,7 @@ EXIT_JACK_CHANGED = 3     # código de salida: reiniciar ya (cambió el jack o u
 EXIT_POWERED_OFF = 4      # código de salida: se apagó el control por inactividad
 VOLUME_RAMP_S = 0.012     # subida de volumen: un paso (de 79) cada 12 ms -> de 0 al máximo en ~1 s
 RESTART_KEYS = ("modo", "perfil_parlante", "perfil_audifonos", "entrada",
-                "multi_activo", "multi_modo", "control_audio", "calidad_multi", "mic_windows")   # requieren reiniciar el envío
+                "multi_activo", "multi_modo", "control_audio", "calidad_multi", "mic_windows", "mic_hifi")   # requieren reiniciar el envío
 
 
 def open_ds4(path):
@@ -163,23 +168,35 @@ def read_status(h, tries=200):
 
 
 def windows_mic_target(cfg):
-    """Modo micrófono en Windows (ds4_routing): id de «CABLE Input» donde reproducir la voz del control, o None
-    (modo normal). Solo si la salida de Windows ya no es el cable: si lo fuera, la voz volvería al control y
+    """Micrófono del control en Windows (ds4_routing): (id de la salida donde reproducir su voz, loopback) o
+    (None, False) en el modo normal. loopback: el sonido del PC se toma de la salida real (modo "mic"); con
+    Hi-Fi Cable (modo "hifi") se sigue tomando de VB-Cable. Nunca con la salida de Windows en el cable de la voz:
     el sonido del PC se oiría en el micrófono."""
     import ds4_routing
-    if not ds4_routing.wanted(cfg):
-        return None
     import audio_default as ad
+    if ds4_routing.hifi_wanted(cfg):
+        hifi = ad.find_hifi_output()
+        if not hifi:
+            print("Micrófono con Hi-Fi Cable: no está instalado; sin micrófono en Windows")
+            return None, False
+        cur_id, cur_name = ad.current_output()
+        if ad.is_hifi(cur_name, cur_id):
+            print("Micrófono con Hi-Fi Cable: la salida de Windows es Hi-Fi Cable; sin micrófono en Windows")
+            return None, False
+        print(f"Micrófono en Windows: voz del control a {hifi[1]} (Hi-Fi Cable)")
+        return hifi[0], False
+    if not ds4_routing.wanted(cfg):
+        return None, False
     cable = ad.find_cable_output()
     if not cable:
         print("Micrófono en Windows: no encontré VB-Cable; modo normal")
-        return None
+        return None, False
     cur_id, cur_name = ad.current_output()
     if ad.is_cable(cur_name, cur_id):
         print("Micrófono en Windows: la salida de Windows todavía es el cable; modo normal")
-        return None
+        return None, False
     print(f"Micrófono en Windows: sonido del PC desde {cur_name} (loopback), voz del control a {cable[1]}")
-    return cable[0]
+    return cable[0], True
 
 
 def watch_activity(path, activity, stop):
@@ -470,8 +487,8 @@ def main():
         if args.loopback and cfg["entrada"]:
             args.cable = cfg["entrada"]
         if args.loopback:
-            mic_out = windows_mic_target(cfg)
-            if mic_out:
+            mic_out, loopback = windows_mic_target(cfg)
+            if loopback:
                 args.cable = None            # el sonido del PC: loopback de la salida real (silenciada)
         args.rgb = bytes(ds4_config.light_rgb(cfg["color_audifonos" if headphones else "color_parlante"],
                                               cfg["brillo"])).hex()

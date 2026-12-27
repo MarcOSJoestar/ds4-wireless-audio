@@ -81,7 +81,8 @@ class Supervisor:
         self.off_until_gone = 0.0   # tras apagarlo: no relanzar hasta que Windows lo dé por desconectado
         self.on_cable = True        # la salida de Windows es el cable (False = devuelta al PC, sin control)
         self.mic_route = False      # con on_cable: modo micrófono en Windows (ds4_routing) en vez del cable
-        self.mic_failed = False     # se pidió el modo micrófono pero no se pudo: no reintentar a cada vuelta
+        self.hifi_route = False     # con on_cable: la voz del control va a Windows por Hi-Fi Cable
+        self.mode_applied = None    # modo del micrófono aplicado la última vez (aunque fallara): no reintentar
         self.was_present = None     # para avisar solo cuando cambia (conectado / desconectado)
         self.audio_kind = None      # "parlante" / "audifonos" ya avisado
         self.detected_at = 0.0      # recién conectado: falta el aviso
@@ -178,13 +179,16 @@ class Supervisor:
         if self.icon:
             self.icon.update_menu()
 
-    def set_mic_windows(self, on):
-        """Modo «Audio y micrófono» (on) o «Solo audio»: el bucle de la bandeja cambia la ruta del sonido."""
+    def set_mic_mode(self, mode):
+        """«Audio y micrófono» ("mic"), «Solo audio» ("audio") o «Audio y micrófono con Hi-Fi Cable» ("hifi"):
+        el bucle de la bandeja cambia la ruta del sonido."""
         cfg = ds4_config.load()
-        if bool(cfg["mic_windows"]) != on:
-            cfg["mic_windows"] = on
+        if config_mic_mode(cfg) != mode:
+            cfg["mic_windows"] = mode != "audio"
+            cfg["mic_hifi"] = mode == "hifi"
+            cfg["entrada"] = ds4_config.DEFAULTS["entrada"]   # al cambiar de modo, el sonido vuelve a ser el de Windows
             ds4_config.save(cfg)
-            log(f"mic_windows = {on} desde el menú")
+            log(f"Modo del micrófono = {mode} desde el menú")
         if self.icon:
             self.icon.update_menu()
 
@@ -286,16 +290,23 @@ class Supervisor:
         modo micrófono, que la salida real siga silenciada y que el envío tome el sonido de la salida actual."""
         import ds4_routing
         try:
-            wanted = ds4_routing.wanted(ds4_config.load())
-            if wanted != (self.mic_route or self.mic_failed):
-                log("Micrófono del control en Windows: " + ("activado" if wanted else "desactivado"))
+            wanted = ds4_routing.mode(ds4_config.load())
+            if wanted != self.mode_applied:
+                log(f"Modo del micrófono: {self.mode_applied} -> {wanted}")
                 self.output_to_pc()
                 self.output_to_controller()
                 self.stop_stream()                  # el envío vuelve a arrancar en el modo nuevo
                 return
+            import audio_default as ad
+            if self.hifi_route:
+                cur_id, cur_name = ad.current_output()
+                if ad.is_hifi(cur_name, cur_id):     # p. ej. el instalador de Hi-Fi Cable se puso como salida
+                    log("La salida de Windows pasó a Hi-Fi Cable (el sonido se oiría en el micrófono): vuelvo al control")
+                    switch_to_cable()
+                    self.stop_stream()
+                return
             if not self.mic_route:
                 return
-            import audio_default as ad
             cur_id, cur_name = ad.current_output()
             if ad.is_cable(cur_name, cur_id):        # alguien eligió el cable como salida: el PC se oiría en el micrófono
                 log("La salida de Windows pasó al cable: vuelvo a la salida real")
@@ -313,6 +324,11 @@ class Supervisor:
     def output_to_pc(self):
         """Sin control: Windows vuelve a la salida de antes (y los programas que sonaban por el cable, con ella)."""
         self.on_cable = False
+        if self.hifi_route:
+            self.hifi_route = False
+            import ds4_routing
+            ds4_routing.restore_input()              # el micrófono predeterminado de antes
+            log("Micrófono de Windows como estaba")
         if self.mic_route:
             self.mic_route = False
             import ds4_routing
@@ -339,17 +355,18 @@ class Supervisor:
     def output_to_controller(self):
         """El control volvió: el cable otra vez como salida de Windows (o, con el micrófono en Windows, la salida
         real silenciada y el cable como micrófono)."""
-        wanted = ds4_routing_wanted()
-        if wanted and self.route_mic():
+        import ds4_routing
+        wanted = self.mode_applied = ds4_routing.mode(ds4_config.load())
+        if wanted == "mic" and self.route_mic():
             self.on_cable = self.mic_route = True
-            self.mic_failed = False
             return
-        self.mic_failed = wanted
-        if wanted:
+        if wanted == "mic":
             log("No se pudo usar el micrófono en Windows: sigo con el modo normal")
         self.mic_route = False
         switched = switch_to_cable()
         self.on_cable = switched is not False
+        if wanted == "hifi" and self.on_cable:
+            self.hifi_route = self.route_hifi()
         if switched:
             threading.Thread(target=move_open_apps, args=(self, switched), daemon=True).start()
 
@@ -382,6 +399,22 @@ class Supervisor:
             return True
         except Exception as exc:  # noqa: BLE001
             log(f"No se pudo preparar el micrófono en Windows: {exc!r}")
+            return False
+
+    def route_hifi(self):
+        """Modo Hi-Fi Cable (con el cable ya como salida): «Hi-Fi Cable Output» como micrófono predeterminado.
+        True si quedó así."""
+        import ds4_routing
+        try:
+            dev = ds4_routing.hifi_input_device()
+            if not dev:
+                log("No encontré Hi-Fi Cable: la voz del control no va a Windows (se descarga de vb-audio.com/Cable)")
+                return False
+            ds4_routing.use_cable_as_input(dev[0])
+            log(f"Micrófono del control en Windows por Hi-Fi Cable ({dev[1]}); el sonido sigue por VB-Cable")
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log(f"No se pudo preparar el micrófono con Hi-Fi Cable: {exc!r}")
             return False
 
     # Menú
@@ -446,6 +479,34 @@ def ds4_routing_wanted():
     return ds4_routing.wanted(ds4_config.load())
 
 
+def leave_hifi_defaults():
+    """El instalador de Hi-Fi Cable se pone como salida y micrófono predeterminados: así el PC no suena y no hay
+    micrófono. Hi-Fi Cable solo sirve para la voz del control (y eso lo pone la app): volver a los reales."""
+    try:
+        import audio_default as ad
+        import soundcard as sc
+        cur_id, cur_name = ad.current_output()
+        if ad.is_hifi(cur_name, cur_id):
+            restore_output()
+        mic = sc.default_microphone()
+        if "hi-fi cable" in mic.name.lower():                 # sin renombrar: no lo puso la app
+            import ds4_routing
+            cables = {d[0] for d in (ds4_routing.cable_input_device(), ds4_routing.hifi_input_device()) if d}
+            real = [m for m in sc.all_microphones() if m.id not in cables and "vb-audio" not in m.name.lower()
+                    and "cable" not in m.name.lower()]
+            if real and ad.set_default_output(real[0].id):
+                log(f"Micrófono de Windows: {real[0].name} (antes: {mic.name}, puesto por su instalador)")
+    except Exception as exc:  # noqa: BLE001
+        log(f"No se pudo revisar Hi-Fi Cable como predeterminado: {exc!r}")
+
+
+def config_mic_mode(cfg):
+    """La opción elegida (para el menú), aunque el audio en los 2 controles no use micrófono."""
+    if not cfg.get("mic_windows"):
+        return "audio"
+    return "hifi" if cfg.get("mic_hifi") else "mic"
+
+
 def restore_mic_route():
     """Parlantes y micrófono predeterminado como antes del modo micrófono (no hace nada si no se usó)."""
     try:
@@ -465,7 +526,9 @@ def switch_to_cable(change=True):
         try:
             import ds4_devname
             if change:                              # con el micrófono en Windows, los nombres los pone route_mic
-                ds4_devname.apply(ds4_config.load())    # «Audífonos Wireless DS4» en vez de «CABLE Input»
+                import ds4_routing
+                cfg = ds4_config.load()             # «Audífonos Wireless DS4» en vez de «CABLE Input»
+                ds4_devname.apply(cfg, hifi=ds4_routing.hifi_wanted(cfg))
         except Exception as exc:  # noqa: BLE001 - el nombre es cosmético
             log(f"No se pudo renombrar la salida: {exc!r}")
         cable = ad.find_cable_output()
@@ -597,6 +660,7 @@ def main():
     app_identity()                                  # antes de crear el ícono
     present = bool(find_ds4_path())
     restore_mic_route()                             # si la app se cerró de golpe con el micrófono en Windows
+    leave_hifi_defaults()                           # el instalador de Hi-Fi Cable se pone como predeterminado
     mic_mode = ds4_routing_wanted()
     # Sin control todavía, o con el micrófono en Windows (lo prepara el bucle): el sonido sigue en el PC.
     switched = switch_to_cable(change=present and not mic_mode)
@@ -609,6 +673,11 @@ def main():
         return
     sup = Supervisor()
     sup.on_cable = present and not mic_mode
+    if sup.on_cable:
+        import ds4_routing
+        sup.mode_applied = ds4_routing.mode(ds4_config.load())
+        if sup.mode_applied == "hifi":
+            sup.hifi_route = sup.route_hifi()
     threading.Thread(target=move_open_apps, args=(sup, switched), daemon=True).start()
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: sup.status, None, enabled=False),
@@ -623,10 +692,12 @@ def main():
         pystray.MenuItem(lambda item: t("Control de Xbox"), lambda icon, item: sup.toggle("xbox_activo"),
                          checked=lambda item: bool(ds4_config.load()["xbox_activo"])),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem(lambda item: t("Audio y micrófono"), lambda icon, item: sup.set_mic_windows(True),
-                         checked=lambda item: bool(ds4_config.load()["mic_windows"]), radio=True),
-        pystray.MenuItem(lambda item: t("Solo audio"), lambda icon, item: sup.set_mic_windows(False),
-                         checked=lambda item: not ds4_config.load()["mic_windows"], radio=True),
+        pystray.MenuItem(lambda item: t("Audio y micrófono"), lambda icon, item: sup.set_mic_mode("mic"),
+                         checked=lambda item: config_mic_mode(ds4_config.load()) == "mic", radio=True),
+        pystray.MenuItem(lambda item: t("Solo audio"), lambda icon, item: sup.set_mic_mode("audio"),
+                         checked=lambda item: config_mic_mode(ds4_config.load()) == "audio", radio=True),
+        pystray.MenuItem(lambda item: t("Audio y micrófono con Hi-Fi Cable"), lambda icon, item: sup.set_mic_mode("hifi"),
+                         checked=lambda item: config_mic_mode(ds4_config.load()) == "hifi", radio=True),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(lambda item: t("Reiniciar audio"), sup.restart),
         pystray.MenuItem(lambda item: t("Apagar el control"), sup.power_off),

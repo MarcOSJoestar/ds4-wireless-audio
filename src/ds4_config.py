@@ -57,6 +57,7 @@ DEFAULTS = {
     "silenciar_audio": False,    # volumen del parlante y audífonos a 0 (en el control)
     "silenciar_mic": False,      # micrófono con ganancia 0 y sin entregar audio
     "mic_windows": True,         # el micrófono del control como micrófono de Windows (Discord, juegos): ds4_routing
+    "mic_hifi": False,           # con mic_windows: la voz por Hi-Fi Cable (sin silenciar los parlantes del PC)
     "tamano_texto": 100,         # % del tamaño de las letras (100, 125, 150, 175)
     "tema": "auto",              # auto (como Windows) / claro / oscuro / calido
     "alto_contraste": False,     # fondo negro, texto blanco, bordes amarillos

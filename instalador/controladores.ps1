@@ -1,9 +1,10 @@
 ﻿# Controladores de terceros para DS4 Wireless Audio (lo usa el instalador DS4WirelessAudio_Setup.exe).
 #   tiene-vbcable          -> sale con 0 si VB-Cable está instalado, 1 si no.
 #   vbcable  -App <dir>    -> descarga VB-Cable de vb-audio.com, revisa su firma y abre su instalador.
+#   hificable -App <dir>   -> (opcional) descarga Hi-Fi Cable de vb-audio.com, revisa su firma y abre su instalador.
 #   vigembus -App <dir>    -> instala ViGEmBus (viene dentro del programa), revisa su firma antes.
-#   quitar   -App <dir>    -> al desinstalar: quita VB-Cable y ViGEmBus SOLO si los instaló este instalador.
-# Códigos de salida de vbcable / vigembus: 0 instalado ahora, 1 ya estaba, 2 no se pudo descargar,
+#   quitar   -App <dir>    -> al desinstalar: quita VB-Cable, Hi-Fi Cable y ViGEmBus SOLO si los instaló este instalador.
+# Códigos de salida de vbcable / hificable / vigembus: 0 instalado ahora, 1 ya estaba, 2 no se pudo descargar,
 #   3 firma no válida (no se instala), 4 no quedó instalado (cancelado o falló).
 # Anota en <dir>\instalacion.json lo que instaló, para que el desinstalador deje el PC como estaba.
 param([Parameter(Position = 0)][string]$Accion, [string]$App)
@@ -12,9 +13,12 @@ $ErrorActionPreference = 'Stop'
 # Firmas esperadas (certificado de cada autor). Si no coincide, no se ejecuta nada.
 $FIRMA_VBCABLE = 'CN=BUREL VINCENT'                        # VB-Audio Software (Vincent Burel)
 $FIRMA_VIGEM = 'CN=Nefarius Software Solutions'            # ViGEmBus
+$FIRMA_HIFI = 'CN=Vincent Burel'                           # Hi-Fi Cable (VB-Audio, certificado de desarrollador)
+$URL_HIFI = 'https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip'
 
 function Tiene-VBCable { [bool](Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -match 'VB-Audio Virtual Cable' }) }
 function Tiene-ViGEm { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\ViGEmBus' }
+function Tiene-HiFi { [bool](Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -match 'VB-Audio Hi-Fi Cable' }) }
 
 function Firma-Ok($archivo, $quien) {
     $s = Get-AuthenticodeSignature $archivo
@@ -23,12 +27,14 @@ function Firma-Ok($archivo, $quien) {
 
 function Leer-Info {
     $m = Join-Path $App 'instalacion.json'
-    $info = [ordered]@{ vbcable_instalado_por_nosotros = $false; vigembus_instalado_por_nosotros = $false }
+    $info = [ordered]@{ vbcable_instalado_por_nosotros = $false; vigembus_instalado_por_nosotros = $false
+                        hificable_instalado_por_nosotros = $false }
     if (Test-Path $m) {
         try {
             $old = Get-Content $m -Raw | ConvertFrom-Json
             $info.vbcable_instalado_por_nosotros = [bool]$old.vbcable_instalado_por_nosotros
             $info.vigembus_instalado_por_nosotros = [bool]$old.vigembus_instalado_por_nosotros
+            $info.hificable_instalado_por_nosotros = [bool]$old.hificable_instalado_por_nosotros
         } catch { }
     }
     return $info
@@ -74,6 +80,30 @@ switch ($Accion) {
         exit 0
     }
 
+    'hificable' {
+        if (Tiene-HiFi) { exit 1 }
+        $tmp = Join-Path $env:TEMP 'DS4WirelessAudio_hificable'
+        if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+        New-Item -ItemType Directory -Force $tmp | Out-Null
+        $zip = Join-Path $tmp 'hificable.zip'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        try { Invoke-WebRequest $URL_HIFI -OutFile $zip -UseBasicParsing } catch { exit 2 }
+        if ((Get-Item $zip).Length -lt 100KB) { exit 2 }
+        $pack = Join-Path $tmp 'pack'
+        try { Expand-Archive $zip $pack -Force } catch { exit 2 }
+        $setup = Join-Path $pack 'HiFiCableAsioBridgeSetup.exe'
+        if (-not (Test-Path $setup)) { exit 2 }
+        if (-not (Firma-Ok $setup $FIRMA_HIFI)) { Remove-Item $tmp -Recurse -Force; exit 3 }
+        try { Start-Process $setup -Verb RunAs -Wait } catch { }
+        Start-Sleep -Seconds 2
+        if (-not (Tiene-HiFi)) { exit 4 }
+        $info = Leer-Info
+        $info.hificable_instalado_por_nosotros = $true
+        Guardar-Info $info
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        exit 0
+    }
+
     'vigembus' {
         if (Tiene-ViGEm) { exit 1 }
         $msi = Join-Path $App '_internal\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi'
@@ -104,6 +134,22 @@ switch ($Accion) {
                 if (-not (Tiene-VBCable)) { $reiniciar = $true }
             }
         }
+        if ($info.hificable_instalado_por_nosotros -and (Tiene-HiFi)) {
+            # Su propio instalador (anotado en Aplicaciones instaladas) es también el desinstalador.
+            $hifiApp = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+                                     'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+                ForEach-Object { Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue } |
+                Where-Object { $_.DisplayName -match 'Hi-Fi Cable' } | Select-Object -First 1
+            $setup = if ($hifiApp) { $hifiApp.UninstallString.Trim('"') }
+            if ($setup -and (Test-Path $setup) -and (Firma-Ok $setup $FIRMA_HIFI)) {
+                [void][Windows.Forms.MessageBox]::Show(
+                    "Hi-Fi Cable lo instaló DS4 Wireless Audio, así que también se quita.`n`nSe abrirá su ventana (pide permiso de administrador): pulsa `"Remove`" y ciérrala.",
+                    'Desinstalar DS4 Wireless Audio', 'OK', 'Information')
+                try { Start-Process $setup -Verb RunAs -Wait } catch { }
+                Start-Sleep -Seconds 2
+                if (-not (Tiene-HiFi)) { $reiniciar = $true }
+            }
+        }
         if ($info.vigembus_instalado_por_nosotros -and (Tiene-ViGEm)) {
             $vigemApp = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
                                       'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
@@ -119,5 +165,5 @@ switch ($Accion) {
         exit 0
     }
 
-    default { Write-Host 'Uso: controladores.ps1 tiene-vbcable | vbcable | vigembus | quitar -App <carpeta>'; exit 64 }
+    default { Write-Host 'Uso: controladores.ps1 tiene-vbcable | vbcable | hificable | vigembus | quitar -App <carpeta>'; exit 64 }
 }

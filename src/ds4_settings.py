@@ -53,9 +53,22 @@ def set_startup(enabled):
 
 
 def audio_inputs():
+    """Nombres de las entradas para «Capturar audio de». El cable de VB-Audio va como «CABLE Output» aunque esté
+    renombrado (con el micrófono del control en Windows se llama «Micrófono DS4 Wireless»), y la grabación de
+    Hi-Fi Cable no va: lleva la voz del control, no el sonido del PC."""
     try:
         import soundcard as sc
-        return [m.name for m in sc.all_microphones()]
+        import audio_default
+        from ds4_devname import HIFI_SERVICE, main_cable
+        cable = audio_default.find_cable_capture()
+        hifi = main_cable(capture=True, service=HIFI_SERVICE)
+        names = []
+        for m in sc.all_microphones():
+            if cable and m.id == cable[0]:
+                names.append("CABLE Output")
+            elif not (hifi and hifi[0] in m.id.lower()) and "hi-fi cable" not in m.name.lower():
+                names.append(m.name)
+        return names
     except Exception:  # noqa: BLE001 - la lista es opcional
         return []
 
@@ -99,6 +112,14 @@ PHOTO_BUTTONS = {"arriba": ("r", 200, 312, 30, 30), "abajo": ("r", 200, 438, 30,
                  "L3": ("o", 348, 505, 75, 75), "R3": ("o", 683, 505, 75, 75)}
 FACE_COLORS = {"triangulo": "#2bb673", "circulo": "#e5484d", "equis": "#3b82f6", "cuadrado": "#d36ac2"}
 REC_MAX_S = 60
+HIFI_URL = "https://vb-audio.com/Cable/"     # página oficial de VB-Audio con Hi-Fi Cable (gratis)
+
+
+def mic_mode_of(cfg):
+    """La opción del micrófono en Windows: "mic", "audio" o "hifi"."""
+    if not cfg.get("mic_windows"):
+        return "audio"
+    return "hifi" if cfg.get("mic_hifi") else "mic"
 METER_W = 220
 METER_MIN_DB = -60
 
@@ -637,21 +658,25 @@ class SettingsWindow:
         src = ttk.LabelFrame(tab_audio, text=t("Sonido de Windows"), padding=(10, 6))
         src.grid(row=4, column=0, columnspan=3, sticky="ew", pady=4)
         self.inputs = {shown_input(n): n for n in audio_inputs()}        # texto mostrado -> nombre real
-        lab = ttk.Label(src, text=t("Capturar audio de:"))
+        lab = ttk.Label(src, text=t("Sonido que va al control:"))
         lab.grid(row=0, column=0, sticky="w", pady=3)
         self.input = tk.StringVar(value=self.input_shown(self.cfg["entrada"]))
         inputs = list(self.inputs)
-        ttk.Combobox(src, textvariable=self.input, values=inputs, width=42, state="readonly" if inputs else "normal"
-                     ).grid(row=0, column=1, columnspan=2, sticky="w", pady=3)
+        self.input_state = "readonly" if inputs else "normal"
+        self.input_box = ttk.Combobox(src, textvariable=self.input, values=inputs, width=42, state=self.input_state)
+        self.input_box.grid(row=0, column=1, columnspan=2, sticky="w", pady=3)
         self.info(src, 0, lab, t("De dónde toma la app el sonido que manda al control. Déjalo en «Audio de Windows "
                                  "(recomendado)»: así suena en el control todo lo que se escucha en el PC."))
-        self.gain = self.scale(src, 1, t("Ganancia (menos = menos saturación):"), 30, 100,
+        # Lo que hace cada opción, a la vista (antes solo en el «?» y no se entendía).
+        self.input_note = ttk.Label(src, text="", foreground=C["hint"], wraplength=540)
+        self.input_note.grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 4))
+        self.gain = self.scale(src, 2, t("Ganancia (menos = menos saturación):"), 30, 100,
                                round(self.cfg["ganancia"] * 100), suffix=" %",
                                tip=t("Cuánto se amplifica el sonido antes de mandarlo al control. Si a volumen alto "
                                      "se escucha distorsionado o «reventado», bájala. No es el volumen: para eso "
                                      "usa Volumen, más arriba."))
         self.rename = tk.BooleanVar(value=bool(self.cfg["renombrar_salida"]))
-        self.check_tip(src, 2, t("Mostrar el cable en Windows como «{nombre}»",
+        self.check_tip(src, 3, t("Mostrar el cable en Windows como «{nombre}»",
                                  nombre=t(self.cfg["nombre_salida"]) + " (DualShock 4)"), self.rename,
                        t("Cambia el nombre con el que aparece en Windows la salida de sonido de la app, para "
                          "reconocerla fácil en la lista de dispositivos de sonido."))
@@ -714,7 +739,7 @@ class SettingsWindow:
                        t("Mensajes de Windows en la esquina de la pantalla cuando pasa algo con el control, por "
                          "ejemplo cuando se conecta o cambia la salida de sonido."))
         self.move_apps = tk.BooleanVar(value=bool(self.cfg["mover_audio_apps"]))
-        self.check_tip(src, 3, t("Pasar al control el audio de los programas que ya estaban abiertos"), self.move_apps,
+        self.check_tip(src, 4, t("Pasar al control el audio de los programas que ya estaban abiertos"), self.move_apps,
                        t("Al abrir DS4 Wireless Audio, los programas que ya sonaban por los parlantes se pasan al "
                          "control. Algunos juegos no se dejan mover: en ese caso te avisa cuál reiniciar. Para "
                          "evitarlo, abre DS4 Wireless Audio antes que el juego (o márcala para iniciar con Windows)."))
@@ -786,18 +811,42 @@ class SettingsWindow:
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self.mictest = MicTest(root, lambda: int(self.mic_gain.get()))
         # El micrófono del control como micrófono de Windows (ds4_routing).
-        # Dos modos: audio y micrófono (por defecto) o solo audio, como antes de la 2.2.0.
+        # Tres modos: audio y micrófono (por defecto), solo audio (como antes de la 2.2.0) o audio y micrófono con
+        # Hi-Fi Cable (un segundo cable gratis: la voz va por él y los parlantes del PC no se silencian).
         mw = ttk.LabelFrame(tab_mic, text=t("Micrófono en Discord y en juegos"), padding=(10, 6))
         mw.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 4))
-        self.mic_win = tk.BooleanVar(value=bool(self.cfg.get("mic_windows")))
+        self.mic_mode = tk.StringVar(value=mic_mode_of(self.cfg))
         ttk.Radiobutton(mw, text=t("Audio y micrófono: usar el micrófono del control en Discord, juegos y otros programas"),
-                        variable=self.mic_win, value=True).grid(row=0, column=0, sticky="w")
+                        variable=self.mic_mode, value="mic").grid(row=0, column=0, sticky="w")
         ttk.Radiobutton(mw, text=t("Solo audio: el sonido del PC va al control, sin usar su micrófono en Windows"),
-                        variable=self.mic_win, value=False).grid(row=2, column=0, sticky="w", pady=(4, 0))
+                        variable=self.mic_mode, value="audio").grid(row=2, column=0, sticky="w", pady=(4, 0))
+        ttk.Radiobutton(mw, text=t("Audio y micrófono con Hi-Fi Cable: los parlantes del PC no se silencian"),
+                        variable=self.mic_mode, value="hifi").grid(row=3, column=0, sticky="w", pady=(4, 0))
+        hifi_box = ttk.Frame(mw)
+        hifi_box.grid(row=4, column=0, sticky="w", padx=(22, 0), pady=(2, 0))
+        ttk.Label(hifi_box, text=t("La voz va por Hi-Fi Cable, otro cable de audio gratis de VB-Audio, y las teclas de "
+                                   "volumen funcionan normal. Sirve también en PCs sin parlantes."),
+                  foreground=C["hint"], wraplength=540).pack(anchor="w")
+        try:
+            import ds4_devname
+            hifi_ok = ds4_devname.hifi_installed()
+        except Exception:  # noqa: BLE001
+            hifi_ok = True                      # sin poder revisarlo, no asustar
+        if not hifi_ok:
+            ttk.Label(hifi_box, text=t("Hi-Fi Cable no está instalado. Descárgalo gratis, instálalo con «Install Driver» "
+                                       "y reinicia el PC."), wraplength=540).pack(anchor="w", pady=(4, 0))
+
+            def open_hifi_page():
+                import webbrowser
+                webbrowser.open(HIFI_URL)
+            ttk.Button(hifi_box, text=t("Descargar Hi-Fi Cable (vb-audio.com)"),
+                       command=open_hifi_page).pack(anchor="w", pady=(4, 0))
         ttk.Label(mw, text=t("En Windows aparece como «{nombre}»: elígelo como micrófono en Discord o en el juego. "
                              "Mientras el control esté conectado, los parlantes del PC quedan en silencio y su sonido "
                              "va al control. «Silenciar micrófono» también te silencia ahí.", nombre=t(conf.MIC_NAME)),
                   foreground=C["hint"], wraplength=540).grid(row=1, column=0, sticky="w", padx=(22, 0), pady=(2, 0))
+        self.mic_mode.trace_add("write", lambda *_: self.mic_mode_changed())
+        self.refresh_input()
         self.meter_level = self.meter_hold = 0.0
         self.meter_hold_t = 0.0
         self.mic_gain.trace_add("write", lambda *_: self.mictest.set_gain(int(self.mic_gain.get())))
@@ -923,6 +972,9 @@ class SettingsWindow:
         ttk.Button(btns, text=t("Cerrar"), command=self.close).pack(side="left", padx=4)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind_all("<MouseWheel>", self.wheel, add="+")
+        # La rueda sobre una lista desplegable no le cambia la opción sin querer (así se cambiaba «Capturar audio
+        # de» al bajar por la pestaña): baja la pestaña como en el resto de la ventana.
+        root.bind_class("TCombobox", "<MouseWheel>", lambda e: self.wheel(e, lists=True) or "break")
         root.bind("<Unmap>", self.minimized, add="+")
         self._shown_at, self._next_show_check = time.time(), 0.0
         self.size_pages()
@@ -945,7 +997,7 @@ class SettingsWindow:
                     self.hp_color, self.gain, self.bright, self.light_fx, self.input, self.mic_gain, self.idle_on, self.idle_min,
                     self.notif, self.rename, self.overlay, self.overlay_pos, self.mute_audio, self.mute_mic, self.m_on, self.m_stick, self.m_wheel, self.m_panel, self.m_speed, *self.m_map.values(),
                     self.x_on, self.x_rumble, self.x_panel, self.move_apps, self.g_on, self.mx_on, self.mx_mode,
-                    self.mx_color, self.mic_win):
+                    self.mx_color, self.mic_mode):
             var.trace_add("write", lambda *_: self.schedule_apply())
         self.startup.trace_add("write", lambda *_: self.apply_startup())
 
@@ -1700,12 +1752,12 @@ class SettingsWindow:
         self.pages.append(inner)
         return inner
 
-    def wheel(self, event):
+    def wheel(self, event, lists=False):
         """Rueda del mouse: baja la pestaña abierta si tiene más contenido del que se ve."""
         page = next((p for p in self.pages if str(p.outer) == self.tabs.select()), None)
         if page is None or not str(event.widget).startswith(str(page.outer)):
             return
-        if isinstance(event.widget, (ttk.Combobox, ttk.Scale, tk.Listbox, tk.Text)):
+        if isinstance(event.widget, (ttk.Combobox, ttk.Scale, tk.Listbox, tk.Text)) and not lists:
             return
         if page.winfo_reqheight() > page.canvas.winfo_height() + 2:
             page.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
@@ -1781,7 +1833,8 @@ class SettingsWindow:
                                      "arriba_derecha"),
             "silenciar_audio": bool(self.mute_audio.get()),
             "silenciar_mic": bool(self.mute_mic.get()),
-            "mic_windows": bool(self.mic_win.get()),
+            "mic_windows": self.mic_mode.get() != "audio",
+            "mic_hifi": self.mic_mode.get() == "hifi",
             "mouse_activo": bool(self.m_on.get()),
             "mouse_stick": self.stick_key(self.m_stick),
             "mouse_rueda": self.stick_key(self.m_wheel),
@@ -1815,6 +1868,24 @@ class SettingsWindow:
 
     def action_key(self, shown):
         return next((k for k, v in self.actions.items() if v == shown), "(nada)")
+
+    def mic_mode_changed(self):
+        """Al cambiar de modo, el sonido que va al control vuelve a ser el de Windows (lo que casi siempre se quiere)."""
+        self.input.set(self.input_shown(conf.DEFAULTS["entrada"]))
+        self.refresh_input()
+
+    def refresh_input(self):
+        """«Audio y micrófono» siempre manda el sonido de Windows: ahí la lista no se puede cambiar (antes se podía
+        elegir otra entrada y no hacía nada)."""
+        mic = self.mic_mode.get() == "mic"
+        if mic:
+            self.input.set(self.input_shown(conf.DEFAULTS["entrada"]))
+        self.input_box.config(state="disabled" if mic else self.input_state)
+        note = t("«Audio de Windows» manda al control todo lo que suena en el PC: juegos, música, videos y Discord. "
+                 "Otro dispositivo manda solo lo que entra por él (por ejemplo, un micrófono), no el sonido del PC.")
+        if mic:
+            note += "\n" + t("Con «Audio y micrófono» (pestaña Micrófono) siempre se usa «Audio de Windows».")
+        self.input_note.config(text=note)
 
     def input_shown(self, saved):
         """Texto de la lista para lo guardado (que puede ser solo el comienzo del nombre, p. ej. 'CABLE Output')."""
@@ -1949,7 +2020,7 @@ class SettingsWindow:
         self.input.set(self.input_shown(d["entrada"]))
         self.mic_gain.set(d["ganancia_mic"])
         self.idle_on.set(bool(d["apagado_auto"]))
-        self.mic_win.set(bool(d.get("mic_windows")))
+        self.mic_mode.set(mic_mode_of(d))
         self.idle_min.set(str(d["apagado_min"]))
         self.notif.set(bool(d["notificaciones"]))
         self.rename.set(bool(d["renombrar_salida"]))
@@ -2139,10 +2210,14 @@ class SettingsWindow:
                 for key, var in (("mouse_activo", self.m_on), ("xbox_activo", self.x_on),
                                  ("xbox_vibracion", self.x_rumble),
                                  ("silenciar_audio", self.mute_audio),
-                                 ("silenciar_mic", self.mute_mic), ("mic_windows", self.mic_win)):
+                                 ("silenciar_mic", self.mute_mic)):
                     if bool(ext_cfg[key]) != bool(var.get()):
                         self.cfg[key] = ext_cfg[key]
                         var.set(ext_cfg[key])
+                if mic_mode_of(ext_cfg) != self.mic_mode.get():     # cambiado desde el menú del ícono
+                    self.cfg["mic_windows"], self.cfg["mic_hifi"] = ext_cfg["mic_windows"], ext_cfg["mic_hifi"]
+                    self.cfg["entrada"] = ext_cfg["entrada"]
+                    self.mic_mode.set(mic_mode_of(ext_cfg))
                 for key in ("volumen_cambio", "volumen_tope"):       # sin control en la ventana: no pisarlos
                     self.cfg[key] = ext_cfg[key]
                 for key, var in (("volumen_parlante", self.spk_vol), ("volumen_audifonos", self.hp_vol)):

@@ -76,7 +76,7 @@ Los cambios se aplican **al instante**, sin botón de guardar. Está en tres pes
 - Si el envío de audio está corriendo, la ventana le pide el micrófono a él y la música no se interrumpe. Si no, enciende el micrófono por su cuenta.
 
 **Micrófono en Discord y en juegos** (pestaña Micrófono, activado por defecto, sin instalar nada más):
-- Opción **«Usar el micrófono del control en Discord, juegos y otros programas»** (desmárcala si prefieres el modo de antes). En Windows aparece un micrófono llamado **«Micrófono DS4 Wireless (DualShock 4)»** y queda como predeterminado; en Discord elígelo en *Ajustes → Voz y vídeo → Dispositivo de entrada*.
+- Dos modos, en la pestaña Micrófono o en el menú del ícono: **Audio y micrófono** (por defecto) y **Solo audio** (como antes de la 2.2.0: el sonido va al control y su micrófono no se usa en Windows). Con **Audio y micrófono**, en Windows aparece un micrófono llamado **«Micrófono DS4 Wireless (DualShock 4)»** y queda como predeterminado; en Discord elígelo en *Ajustes → Voz y vídeo → Dispositivo de entrada*.
 - **Silenciar micrófono** (o touchpad + L1) también te silencia ahí.
 - Cómo funciona: VB-Cable pasa a llevar tu voz (CABLE Input → CABLE Output, renombrado). El sonido del PC se toma de tu salida real (parlantes de la notebook) con captura *loopback*, y esa salida queda **silenciada** mientras el control está conectado, así que todo suena solo en el control. Al desconectar el control, salir de la app o desmarcar la opción, todo vuelve a como estaba.
 - En Windows, la salida de VB-Cable aparece como «No usar: lleva el micrófono del control»: no la elijas como salida.

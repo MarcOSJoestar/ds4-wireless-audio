@@ -102,6 +102,21 @@ def find_cable_output():
     return None
 
 
+def find_cable_capture():
+    """(id, nombre) de «CABLE Output», la grabación de VB-Cable, aunque esté renombrada (p. ej. a «Micrófono DS4
+    Wireless» con el micrófono del control en Windows), o None."""
+    import soundcard as sc
+    from ds4_devname import main_cable
+    ep = main_cable(capture=True)
+    for mic in sc.all_microphones():
+        if ep and ep[0] in mic.id.lower():
+            return mic.id, mic.name
+    for mic in sc.all_microphones():
+        if "cable output" in mic.name.lower() and "hi-fi" not in mic.name.lower():
+            return mic.id, mic.name
+    return None
+
+
 def find_hifi_output():
     """(id, nombre) de «Hi-Fi Cable Input», la salida de Hi-Fi Cable (aunque esté renombrada), o None."""
     import soundcard as sc

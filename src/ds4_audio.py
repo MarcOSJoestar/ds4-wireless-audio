@@ -78,6 +78,11 @@ def loopback_capture(proc, stop, device=None, gain=None, activity=None):
     import soundcard as sc
     if device:
         matches = [m for m in sc.all_microphones() if device.lower() in m.name.lower()]
+        if "cable output" in device.lower():
+            # El cable de VB-Audio por su driver: el nombre puede estar cambiado (o ser el de Hi-Fi Cable).
+            import audio_default
+            cable = audio_default.find_cable_capture()
+            matches = [m for m in sc.all_microphones() if cable and m.id == cable[0]] or matches
         if not matches:
             print(f"No encontré la entrada '{device}'. Entradas disponibles:")
             for m in sc.all_microphones():

@@ -53,9 +53,22 @@ def set_startup(enabled):
 
 
 def audio_inputs():
+    """Nombres de las entradas para «Capturar audio de». El cable de VB-Audio va como «CABLE Output» aunque esté
+    renombrado (con el micrófono del control en Windows se llama «Micrófono DS4 Wireless»), y la grabación de
+    Hi-Fi Cable no va: lleva la voz del control, no el sonido del PC."""
     try:
         import soundcard as sc
-        return [m.name for m in sc.all_microphones()]
+        import audio_default
+        from ds4_devname import HIFI_SERVICE, main_cable
+        cable = audio_default.find_cable_capture()
+        hifi = main_cable(capture=True, service=HIFI_SERVICE)
+        names = []
+        for m in sc.all_microphones():
+            if cable and m.id == cable[0]:
+                names.append("CABLE Output")
+            elif not (hifi and hifi[0] in m.id.lower()) and "hi-fi cable" not in m.name.lower():
+                names.append(m.name)
+        return names
     except Exception:  # noqa: BLE001 - la lista es opcional
         return []
 
@@ -953,6 +966,9 @@ class SettingsWindow:
         ttk.Button(btns, text=t("Cerrar"), command=self.close).pack(side="left", padx=4)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind_all("<MouseWheel>", self.wheel, add="+")
+        # La rueda sobre una lista desplegable no le cambia la opción sin querer (así se cambiaba «Capturar audio
+        # de» al bajar por la pestaña): baja la pestaña como en el resto de la ventana.
+        root.bind_class("TCombobox", "<MouseWheel>", lambda e: self.wheel(e, lists=True) or "break")
         root.bind("<Unmap>", self.minimized, add="+")
         self._shown_at, self._next_show_check = time.time(), 0.0
         self.size_pages()
@@ -1730,12 +1746,12 @@ class SettingsWindow:
         self.pages.append(inner)
         return inner
 
-    def wheel(self, event):
+    def wheel(self, event, lists=False):
         """Rueda del mouse: baja la pestaña abierta si tiene más contenido del que se ve."""
         page = next((p for p in self.pages if str(p.outer) == self.tabs.select()), None)
         if page is None or not str(event.widget).startswith(str(page.outer)):
             return
-        if isinstance(event.widget, (ttk.Combobox, ttk.Scale, tk.Listbox, tk.Text)):
+        if isinstance(event.widget, (ttk.Combobox, ttk.Scale, tk.Listbox, tk.Text)) and not lists:
             return
         if page.winfo_reqheight() > page.canvas.winfo_height() + 2:
             page.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
